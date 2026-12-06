@@ -1,0 +1,2 @@
+export type EventItem = { event_id: string; event_type: string; service: string; severity: string; timestamp: string; message: string };
+export type Incident = { incident_id: string; service: string; status: string; started_at: string; report?: { summary: string; probable_causes?: {cause:string;confidence:number;evidence_event_ids:string[]}[]; recommendations?: {action:string;reason:string;risk:string}[]; limitations?: string[] } | null };

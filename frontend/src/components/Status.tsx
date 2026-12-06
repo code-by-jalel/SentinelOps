@@ -1,0 +1,1 @@
+export function Status({online}:{online:boolean|null}) { return <span className={`status ${online ? 'up' : online === false ? 'down' : ''}`}><i />{online ? 'Backend connected' : online === false ? 'Backend unavailable' : 'Checking backend…'}</span>; }

@@ -1,0 +1,1 @@
+{"event_id":"EVT-DEPLOY-001","schema_version":"1.0","source":"deployment","event_type":"DEPLOYMENT_COMPLETED","service":"payment-service","severity":"INFO","timestamp":"2026-12-06T09:58:00Z","message":"Version 1.4.2 deployed","attributes":{"version":"1.4.2","environment":"staging"},"environment":"staging"}

@@ -1,0 +1,3 @@
+# AI investigation engine
+
+Member 3 owns this independent FastAPI service. The backend sends `POST /api/v1/analyze` using the shared analysis request and event schemas; this service returns the shared response schema and checks that every evidence ID came from the request. The deterministic implementation in `app/analyzer.py` needs no API key and provides hypotheses only. Replace its logic or add a provider adapter without changing the interface. Run from repository root with `pip install -r ai-engine/requirements.txt`, `PYTHONPATH=ai-engine uvicorn app.main:app --reload --app-dir ai-engine --port 8001`; health is `/health`, OpenAPI is `/docs`. Tests: `PYTHONPATH=ai-engine pytest ai-engine/tests`.

@@ -1,0 +1,1 @@
+{"event_id":"EVT-SEC-001","schema_version":"1.0","source":"security","event_type":"FAILED_LOGIN_BURST","service":"identity-service","severity":"HIGH","timestamp":"2026-12-06T10:02:00Z","message":"Repeated failed login attempts detected","attributes":{"attempts":12,"window_seconds":60,"source_ip":"192.0.2.10"}}
