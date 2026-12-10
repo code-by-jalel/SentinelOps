@@ -1,8 +1,10 @@
 import os
+import logging
 import time
 from datetime import datetime, timezone
 import httpx
 from fastapi import APIRouter, HTTPException, Query
+from app.core.database import check_database_connection
 from app.services.events import InvalidEvent, incident_detail, list_events, list_incidents, save_report, store_event
 from app.services.contracts import validate_analysis_request, validate_analysis_response
 
@@ -10,7 +12,17 @@ router = APIRouter()
 
 @router.get("/health", tags=["health"])
 def health():
-    return {"status": "ok", "service": "backend"}
+    try:
+        check_database_connection()
+    except Exception as exc:
+        # The exception handler logs unexpected errors; this expected readiness
+        # failure is logged here without returning database internals to clients.
+        logging.getLogger(__name__).exception("Database readiness check failed", exc_info=exc)
+        raise HTTPException(
+            status_code=503,
+            detail={"error": {"code": "database_unavailable", "message": "Database is unavailable"}},
+        ) from exc
+    return {"status": "ok", "service": "backend", "database": "ok"}
 
 @router.post("/events", status_code=202, tags=["events"])
 def create_event(payload: dict):
@@ -24,7 +36,8 @@ def create_event(payload: dict):
 
 @router.get("/events", tags=["events"])
 def get_events(limit: int = Query(default=100, ge=1, le=500)):
-    return {"items": list_events(limit), "count": len(list_events(limit))}
+    items = list_events(limit)
+    return {"items": items, "count": len(items)}
 
 @router.get("/incidents", tags=["incidents"])
 def get_incidents():

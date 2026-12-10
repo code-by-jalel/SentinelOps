@@ -170,9 +170,9 @@ All backend public endpoints are under `/api/v1/`, exchange JSON, and are docume
 | `GET` | `/api/v1/incidents` | List incidents | `200` `{items,count}` |
 | `GET` | `/api/v1/incidents/{incident_id}` | Incident and associated events/report | `200` |
 | `POST` | `/api/v1/incidents/{incident_id}/analyze` | Call AI engine and store report | `200` report |
-| `GET` | `/api/v1/health` | Backend health check | `200` |
+| `GET` | `/api/v1/health` | Backend and database readiness check | `200` ready; `503` database unavailable |
 
-Invalid events return `422`; duplicate `event_id` returns `409`; unknown incident returns `404`; unreachable AI engine returns `502`. Request and response details and examples are in [integration contracts](docs/integration-contracts.md).
+Invalid events return `422`; duplicate `event_id` returns `409`; unknown incident returns `404`; unreachable AI engine returns `502`. Health returns `200` only when the backend can reach its database, otherwise `503`. Request and response details and examples are in [integration contracts](docs/integration-contracts.md).
 
 ## Shared event format
 

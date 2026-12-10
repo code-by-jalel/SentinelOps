@@ -17,9 +17,9 @@ Base path: `/api/v1`; content type: `application/json`. Backend OpenAPI: `/docs`
 | `GET /incidents` | None | `200` `{items:[incident],count}` | — |
 | `GET /incidents/{incident_id}` | None | `200` incident with events and report | `404` not found |
 | `POST /incidents/{incident_id}/analyze` | None | `200` analysis report | `404`, `422` no events, `502` AI unavailable |
-| `GET /health` | None | `200` `{status:"ok",service:"backend"}` | — |
+| `GET /health` | None | `200` `{status:"ok",service:"backend",database:"ok"}` when ready | `503` `{detail:{error:{code:"database_unavailable",message}}}` when the database cannot be reached |
 
-Error envelope: `{"detail":{"error":{"code":"...","message":"..."}}}` for route errors; schema/JSON parser errors use FastAPI's standard `detail` list. Producers should use a 5-second request timeout and bounded retries for transient network/5xx errors, retaining the same event ID on retry. A `409 duplicate_event` means the event was already accepted.
+Error envelope: `{"detail":{"error":{"code":"...","message":"..."}}}` for route, HTTP, and unexpected server errors; unexpected server details are logged server-side and not returned to clients. Schema/JSON parser errors use FastAPI's standard `detail` list. Producers should use a 5-second request timeout and bounded retries for transient network/5xx errors, retaining the same event ID on retry. A `409 duplicate_event` means the event was already accepted. Health is also the backend readiness check: `200` means the API is running and the database is reachable; `503` means the API process is running but the database is unavailable.
 
 Example request:
 
