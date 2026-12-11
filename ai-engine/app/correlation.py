@@ -15,6 +15,7 @@ CORRELATION_SECONDS = 30 * 60
 class Event:
     id: str
     kind: str
+    source: str
     severity: str
     time: datetime
     environment: str | None
@@ -72,7 +73,7 @@ def prepare(request: AnalysisRequest) -> tuple[list[Event], list[str]]:
         if not request.time_window.start <= when <= request.time_window.end:
             ignored["outside-window"] += 1
             continue
-        events.append(Event(event_id, raw["event_type"], raw["severity"], when, raw.get("environment")))
+        events.append(Event(event_id, raw["event_type"], raw["source"], raw["severity"], when, raw.get("environment")))
     events.sort(key=lambda e: (e.time, e.id))
     limitations = [f"Excluded {count} {kind} event(s)." for kind, count in sorted(ignored.items())]
     return events, limitations
@@ -139,6 +140,14 @@ def investigate(events: list[Event]) -> list[Finding]:
     # Unknown severe events remain visible, but their type alone cannot establish a cause.
     unknown = [e for e in events if e.kind not in RULES and e.kind not in DEPLOYMENTS and e.severity in {"HIGH", "CRITICAL"}]
     if unknown:
-        evidence = sorted(unknown, key=lambda e: (-SEVERITY[e.severity], e.time, e.id))[:MAX_EVIDENCE]
+        # Unknown event names provide no semantic basis for joining independent
+        # alerts. Keep only events near the strongest anchor and never combine
+        # two explicitly different environments.
+        anchor = max(unknown, key=lambda e: (SEVERITY[e.severity], e.time, e.id))
+        related = [e for e in unknown if compatible(anchor, e)
+                   and abs((e.time - anchor.time).total_seconds()) <= CORRELATION_SECONDS]
+        evidence = sorted(related, key=lambda e: (-SEVERITY[e.severity], e.time, e.id))[:MAX_EVIDENCE]
+        known_environment = anchor.environment or next((e.environment for e in evidence if e.environment), None)
+        evidence = [e for e in evidence if not e.environment or e.environment == known_environment]
         findings.append(Finding("unknown", "Unclassified severe events require investigation; no specific cause is established", score(.08, evidence), tuple(evidence), "Review the linked events and collect service health and dependency evidence", "The event types do not match a supported investigation rule"))
     return sorted(findings, key=lambda f: (-f.score, f.code))[:5]
