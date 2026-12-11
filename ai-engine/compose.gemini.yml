@@ -1,0 +1,8 @@
+# Opt-in overlay; the base Docker Compose file is unchanged.
+services:
+  ai-engine:
+    environment:
+      AI_PROVIDER: gemini
+      GEMINI_API_KEY: ${GEMINI_API_KEY:?Set GEMINI_API_KEY in your shell or untracked .env}
+      GEMINI_MODEL: ${GEMINI_MODEL:?Set GEMINI_MODEL to a supported model ID}
+      GEMINI_TIMEOUT_SECONDS: ${GEMINI_TIMEOUT_SECONDS:-2.5}
