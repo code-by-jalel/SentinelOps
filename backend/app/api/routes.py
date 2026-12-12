@@ -52,7 +52,11 @@ def analyze_incident(incident_id: str):
     report = None
     for attempt in range(3):
         try:
-            response = httpx.post(f"{os.getenv('AI_ENGINE_URL', 'http://ai-engine:8001')}/api/v1/analyze", json=request, timeout=5.0)
+            response = httpx.post(
+                f"{os.getenv('AI_ENGINE_URL', 'http://ai-engine:8001')}/api/v1/analyze",
+                json=request,
+                timeout=float(os.getenv("AI_ENGINE_TIMEOUT_SECONDS", "10")),
+            )
             response.raise_for_status()
             report = response.json()
             break
