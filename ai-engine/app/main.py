@@ -9,9 +9,9 @@ from fastapi.responses import PlainTextResponse
 from jsonschema import Draft202012Validator, FormatChecker
 from referencing import Registry, Resource
 from app.analyzer import build_report
-from app.correlation import MAX_EVENTS
+from app.correlation import MAX_EVENTS, prepare
 from app.metrics import metrics
-from app.services.gemini_provider import GeminiProvider
+from app.services.provider import investigation_provider_from_env
 from app.schemas import AnalysisRequest
 
 def load_validator(path_env: str, default: str) -> Draft202012Validator:
@@ -72,25 +72,23 @@ def validate_and_analyze(payload: AnalysisRequest):
             invalid("Conflicting duplicate event_id in request")
         seen[event["event_id"]] = event
     # REQUEST_VALIDATOR already validates each event through the registered shared schema.
-    return build_report(payload)
+    analysis, findings = build_report(payload)
+    events, _ = prepare(payload)
+    return analysis, findings, events
 
 
 @app.post("/api/v1/analyze", response_model=None)
 async def analyze_incident(payload: AnalysisRequest, request: Request):
-    analysis, findings = await run_in_threadpool(validate_and_analyze, payload)
+    analysis, findings, events = await run_in_threadpool(validate_and_analyze, payload)
     request.state.event_count = len(payload.events)
     provider = os.getenv("AI_PROVIDER", "local").lower().strip()
-    if provider == "gemini" and findings:
+    if provider == "gemini" and events:
         try:
-            explanation = await GeminiProvider.from_env().explain(findings)
-            if not explanation:
-                raise ValueError("Empty narrative")
-            analysis.summary += " Model-generated interpretation (unverified): " + explanation
-            analysis.limitations.append("Optional Gemini narrative is unverified; ranked causes, scores, evidence and actions are generated locally.")
+            analysis = await investigation_provider_from_env(provider).analyze(payload, events)
             metrics.provider("gemini")
         except Exception:
             # Do not log credentials, payloads or external provider error bodies.
-            analysis.limitations.append("Gemini explanation unavailable; local evidence-based analysis returned.")
+            analysis.limitations.append("Gemini investigation unavailable or invalid; local evidence-based analysis returned.")
             metrics.provider("fallback")
     elif provider == "gemini":
         metrics.provider("skipped")
