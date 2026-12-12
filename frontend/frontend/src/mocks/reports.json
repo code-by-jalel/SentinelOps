@@ -1,0 +1,118 @@
+{
+  "INC-PAYMENT-001": {
+    "incident_id": "INC-PAYMENT-001",
+    "summary": "Payment requests degraded after a deployment. Elevated CPU, database timeouts, latency, and memory pressure overlap on the primary payment workers.",
+    "probable_causes": [
+      { "cause": "The release may have introduced a workload or connection-pool regression.", "confidence": 0.82, "evidence_event_ids": ["EVT-PAY-01", "EVT-CPU-001", "EVT-PAY-03"] },
+      { "cause": "Database saturation is likely amplifying request latency.", "confidence": 0.55, "evidence_event_ids": ["EVT-PAY-03", "EVT-PAY-04"] },
+      { "cause": "Memory pressure may be a secondary contributor to worker instability.", "confidence": 0.12, "evidence_event_ids": ["EVT-PAY-05"] }
+    ],
+    "recommendations": [
+      { "action": "Compare connection-pool and resource settings with the previous release.", "reason": "CPU and latency increased soon after deployment.", "risk": "LOW" },
+      { "action": "Inspect database saturation and timeout metrics for the affected workers.", "reason": "Repeated timeouts align with the elevated authorization latency.", "risk": "MEDIUM" },
+      { "action": "Use the established rollback procedure if customer impact continues.", "reason": "A recent release is temporally associated with the degradation.", "risk": "HIGH" }
+    ],
+    "limitations": ["Database-side diagnostics were not included.", "The release change set was not available for comparison."],
+    "generated_at": "2026-12-11T09:32:00Z"
+  },
+  "INC-IDENTITY-001": {
+    "incident_id": "INC-IDENTITY-001",
+    "summary": "Identity-service detected a burst of failed sign-ins alongside a role change and an unfamiliar audit-stream client.",
+    "probable_causes": [
+      { "cause": "Automated credential guessing may explain the repeated sign-in failures.", "confidence": 0.79, "evidence_event_ids": ["EVT-ID-01", "EVT-ID-02"] },
+      { "cause": "The role change and new client may be related, but the available events do not establish a common actor.", "confidence": 0.48, "evidence_event_ids": ["EVT-ID-03", "EVT-ID-04"] }
+    ],
+    "recommendations": [
+      { "action": "Review authentication logs for account and source patterns.", "reason": "Two bursts occurred within a short interval.", "risk": "LOW" },
+      { "action": "Verify the role change against the approved access request.", "reason": "The assignment occurred outside the normal maintenance window.", "risk": "MEDIUM" },
+      { "action": "Escalate through the security response process if the activity remains unexplained.", "reason": "The signals warrant investigation but do not prove malicious intent.", "risk": "HIGH" }
+    ],
+    "limitations": ["No successful sign-in or account-lockout events are included.", "The source and client identifiers do not establish actor identity."],
+    "generated_at": "2026-12-11T10:01:00Z"
+  },
+  "INC-CHECKOUT-RESOLVED-001": {
+    "incident_id": "INC-CHECKOUT-RESOLVED-001",
+    "summary": "Checkout recovered after a release; a transient cart lookup timeout was retried successfully.",
+    "probable_causes": [
+      { "cause": "A transient database delay affected cart lookup during the incident.", "confidence": 0.68, "evidence_event_ids": ["EVT-CHK-02"] }
+    ],
+    "recommendations": [
+      { "action": "Keep the recovery release under observation through the next traffic peak.", "reason": "The reported issue has recovered and no sustained symptoms are shown.", "risk": "LOW" },
+      { "action": "Review cart lookup retry and timeout metrics.", "reason": "The retry succeeded, but the transient delay should be tracked.", "risk": "MEDIUM" },
+      { "action": "Avoid another production change until the recovery window is confirmed.", "reason": "The recovery release was just deployed.", "risk": "HIGH" }
+    ],
+    "limitations": ["Only two events are associated with this incident."],
+    "generated_at": "2026-12-11T08:42:00Z"
+  },
+  "INC-GATEWAY-ACTIVE-001": {
+    "incident_id": "INC-GATEWAY-ACTIVE-001",
+    "summary": "Gateway upstream requests are timing out while an unexpected peer also contacted the staging admin listener.",
+    "probable_causes": [
+      { "cause": "Catalog upstream slowness is likely affecting gateway request completion.", "confidence": 0.71, "evidence_event_ids": ["EVT-GW-01"] },
+      { "cause": "The unexpected admin-listener connection may be unrelated and requires independent review.", "confidence": 0.22, "evidence_event_ids": ["EVT-GW-02"] }
+    ],
+    "recommendations": [
+      { "action": "Check catalog upstream health and gateway timeout configuration.", "reason": "The timeout event identifies the catalog dependency.", "risk": "LOW" },
+      { "action": "Verify the peer against staging access logs and the approved network list.", "reason": "The admin listener received a connection from an unexpected peer.", "risk": "MEDIUM" },
+      { "action": "Restrict the admin listener using the standard incident procedure if the peer is unrecognized.", "reason": "The connection is not currently allowlisted.", "risk": "HIGH" }
+    ],
+    "limitations": ["The peer's intent is unknown.", "No catalog-side telemetry was provided."],
+    "generated_at": "2026-12-11T09:42:00Z"
+  },
+  "INC-SEARCH-ACTIVE-001": {
+    "incident_id": "INC-SEARCH-ACTIVE-001",
+    "summary": "Search workers are under memory pressure; a read-only role renewal was also observed.",
+    "probable_causes": [
+      { "cause": "Index worker memory growth may be contributing to search degradation.", "confidence": 0.31, "evidence_event_ids": ["EVT-SRCH-01"] }
+    ],
+    "recommendations": [
+      { "action": "Review search worker memory and shard distribution before changing capacity.", "reason": "Memory is elevated, but the current sample is limited.", "risk": "LOW" }
+    ],
+    "limitations": [],
+    "generated_at": "2026-12-11T09:22:00Z"
+  },
+  "INC-INVENTORY-ACTIVE-001": {
+    "incident_id": "INC-INVENTORY-ACTIVE-001",
+    "summary": "Inventory reconciliation shows a sustained mix of compute, memory, storage, database, and upstream symptoms across a long event timeline.",
+    "probable_causes": [
+      { "cause": "The reconciliation workload may be saturating workers and database connections.", "confidence": 0.76, "evidence_event_ids": ["EVT-INV-01", "EVT-INV-02", "EVT-INV-14"] },
+      { "cause": "Warehouse adapter delays may be extending the reconciliation backlog.", "confidence": 0.51, "evidence_event_ids": ["EVT-INV-05", "EVT-INV-13", "EVT-INV-19"] }
+    ],
+    "recommendations": [
+      { "action": "Compare reconciliation throughput with worker CPU and database connection counts.", "reason": "Resource pressure and database timeouts recur in the same timeline.", "risk": "LOW" },
+      { "action": "Inspect warehouse adapter latency and retry behavior.", "reason": "Several upstream timeouts appear during the extended event window.", "risk": "MEDIUM" },
+      { "action": "Pause or reduce the reconciliation batch only through the approved operational control.", "reason": "A workload change could affect stock freshness and downstream consumers.", "risk": "HIGH" }
+    ],
+    "limitations": ["No database execution plans were supplied.", "The suspected network partition is not independently confirmed."],
+    "generated_at": "2026-12-11T09:58:00Z"
+  },
+  "INC-IDENTITY-RESOLVED-001": {
+    "incident_id": "INC-IDENTITY-RESOLVED-001",
+    "summary": "Scheduled identity role rotation completed, with one unfamiliar audit client observed for review.",
+    "probable_causes": [
+      { "cause": "The role update was likely part of the scheduled service-account rotation.", "confidence": 0.84, "evidence_event_ids": ["EVT-IDR-01"] },
+      { "cause": "The audit client may be a newly provisioned reader.", "confidence": 0.36, "evidence_event_ids": ["EVT-IDR-02"] }
+    ],
+    "recommendations": [
+      { "action": "Confirm the new audit reader is registered in the identity inventory.", "reason": "The client was not previously observed.", "risk": "LOW" },
+      { "action": "Retain the role-rotation audit record with the access review.", "reason": "The role change is expected but should remain traceable.", "risk": "MEDIUM" },
+      { "action": "Revoke the client only if ownership cannot be confirmed.", "reason": "Immediate revocation could interrupt a legitimate audit consumer.", "risk": "HIGH" }
+    ],
+    "limitations": ["The audit client owner is not present in the event sample."],
+    "generated_at": "2026-12-11T07:58:00Z"
+  },
+  "INC-PAYMENT-RESOLVED-001": {
+    "incident_id": "INC-PAYMENT-RESOLVED-001",
+    "summary": "A previous payment-service degradation was cleared after a recovery release and CPU returned to its normal range.",
+    "probable_causes": [
+      { "cause": "The earlier release may have caused a temporary resource regression.", "confidence": 0.62, "evidence_event_ids": ["EVT-PAYR-01", "EVT-PAYR-02"] }
+    ],
+    "recommendations": [
+      { "action": "Record the recovery release and monitor the next deployment window.", "reason": "CPU returned to normal after the recovery release.", "risk": "LOW" },
+      { "action": "Compare resource metrics from before and after the recovery release.", "reason": "The sample supports recovery but does not isolate the change.", "risk": "MEDIUM" },
+      { "action": "Preserve the previous version as a rollback option until the review closes.", "reason": "The release relationship is plausible but not proven.", "risk": "HIGH" }
+    ],
+    "limitations": ["The original triggering events are not included in this resolved incident sample."],
+    "generated_at": "2026-12-11T09:56:00Z"
+  }
+}
