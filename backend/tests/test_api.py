@@ -1,6 +1,7 @@
 import os
 import tempfile
 import asyncio
+from datetime import datetime, timezone
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import httpx
@@ -14,6 +15,9 @@ command.upgrade(alembic_config, "head")
 from app.api import routes
 from app.main import app
 from app.services.events import save_report, store_event
+from app.services.ai_engine import AIEngineClient, get_ai_engine_client
+from app.core.database import SessionLocal
+from app.models.records import IncidentRecord
 
 class ASGITestClient:
     """Small sync adapter over HTTPX ASGITransport, compatible with pinned httpx."""
@@ -280,6 +284,15 @@ def test_concurrent_urgent_events_share_one_incident():
     assert len(detail["events"]) == 8
 
 
+def make_ai_client(handler, monkeypatch, *, timeout=5, max_response_bytes=1_048_576):
+    ai_client = AIEngineClient(
+        "http://ai.test", timeout_seconds=timeout, max_response_bytes=max_response_bytes,
+        transport=httpx.MockTransport(handler),
+    )
+    monkeypatch.setitem(app.dependency_overrides, get_ai_engine_client, lambda: ai_client)
+    return ai_client
+
+
 def test_analysis_route_remains_available_after_reopen(monkeypatch):
     event, accepted = submit_event("analysis-reopen-001", "analysis-reopen")
     incident_id = accepted["incident_id"]
@@ -295,17 +308,121 @@ def test_analysis_route_remains_available_after_reopen(monkeypatch):
         "generated_at": "2026-12-12T10:00:00Z",
     }
 
-    class FakeResponse:
-        def raise_for_status(self):
-            return None
+    requests = []
 
-        def json(self):
-            return report
+    def handler(request):
+        requests.append(request)
+        return httpx.Response(200, json=report)
 
-    monkeypatch.setattr(routes.httpx, "post", lambda *args, **kwargs: FakeResponse())
+    ai_client = make_ai_client(handler, monkeypatch)
     analysis = client.post(f"/api/v1/incidents/{incident_id}/analyze")
+    asyncio.run(ai_client.aclose())
     assert analysis.status_code == 200
     assert analysis.json()["summary"] == report["summary"]
+    assert requests[0].url.path == "/api/v1/analyze"
+    assert requests[0].read()  # The backend sent the canonical analysis request.
     detail = client.get(f"/api/v1/incidents/{incident_id}").json()
     assert detail["status"] == "REOPENED"
     assert detail["report"]["summary"] == report["summary"]
+    assert detail["analysis_reports"] == [report]
+
+
+def test_analysis_keeps_previous_reports(monkeypatch):
+    event, accepted = submit_event("analysis-history-001", "analysis-history")
+    incident_id = accepted["incident_id"]
+    reports = [
+        {"incident_id": incident_id, "summary": f"Report {number}",
+         "probable_causes": [{"cause": "Observed", "confidence": 0.5,
+                              "evidence_event_ids": [event["event_id"]]}],
+         "recommendations": [], "limitations": [],
+         "generated_at": f"2026-12-12T10:0{number}:00Z"}
+        for number in (1, 2)
+    ]
+    index = iter(reports)
+    ai_client = make_ai_client(lambda request: httpx.Response(200, json=next(index)), monkeypatch)
+    try:
+        for _ in reports:
+            assert client.post(f"/api/v1/incidents/{incident_id}/analyze").status_code == 200
+    finally:
+        asyncio.run(ai_client.aclose())
+    detail = client.get(f"/api/v1/incidents/{incident_id}").json()
+    assert detail["report"] == reports[-1]
+    assert detail["analysis_reports"] == reports
+
+
+def test_analysis_failure_mapping_and_response_validation(monkeypatch):
+    cases = [
+        ("connect", 502, "ai_engine_unavailable"),
+        ("timeout", 504, "ai_engine_timeout"),
+        ("http", 502, "ai_engine_unavailable"),
+        ("json", 502, "invalid_ai_response"),
+        ("missing", 502, "invalid_ai_response"),
+        ("incident", 502, "invalid_ai_response"),
+        ("confidence", 502, "invalid_ai_response"),
+        ("evidence", 502, "invalid_ai_response"),
+        ("oversized", 502, "invalid_ai_response"),
+    ]
+    for suffix, status, code in cases:
+        event, accepted = submit_event(f"analysis-failure-{suffix}", f"analysis-failure-{suffix}")
+        incident_id = accepted["incident_id"]
+        valid = {"incident_id": incident_id, "summary": "Analysis",
+                 "probable_causes": [{"cause": "Observed", "confidence": 0.5,
+                                      "evidence_event_ids": [event["event_id"]]}],
+                 "recommendations": [], "limitations": [], "generated_at": "2026-12-12T10:00:00Z"}
+
+        def handler(request, suffix=suffix, valid=valid):
+            if suffix == "connect":
+                raise httpx.ConnectError("private host and credentials", request=request)
+            if suffix == "timeout":
+                raise httpx.ReadTimeout("private timeout details", request=request)
+            if suffix == "http":
+                return httpx.Response(500, text="internal service detail")
+            if suffix == "json":
+                return httpx.Response(200, content=b"not-json")
+            body = dict(valid)
+            if suffix == "missing":
+                body.pop("summary")
+            elif suffix == "incident":
+                body["incident_id"] = "another-incident"
+            elif suffix == "confidence":
+                body["probable_causes"][0]["confidence"] = 1.5
+            elif suffix == "evidence":
+                body["probable_causes"][0]["evidence_event_ids"] = ["invented-event"]
+            elif suffix == "oversized":
+                return httpx.Response(200, content=b"x" * 64)
+            return httpx.Response(200, json=body)
+
+        ai_client = make_ai_client(handler, monkeypatch, timeout=0.01, max_response_bytes=32 if suffix == "oversized" else 1_048_576)
+        try:
+            response = client.post(f"/api/v1/incidents/{incident_id}/analyze")
+        finally:
+            asyncio.run(ai_client.aclose())
+            app.dependency_overrides.pop(get_ai_engine_client, None)
+        assert response.status_code == status
+        assert response.json()["detail"]["error"]["code"] == code
+        assert "private" not in response.text
+
+
+def test_analysis_unknown_and_eventless_incidents():
+    ai_client = AIEngineClient("http://ai.test", transport=httpx.MockTransport(lambda request: httpx.Response(500)))
+    app.dependency_overrides[get_ai_engine_client] = lambda: ai_client
+    try:
+        assert client.post("/api/v1/incidents/INC-UNKNOWN-ANALYSIS/analyze").status_code == 404
+    finally:
+        asyncio.run(ai_client.aclose())
+        app.dependency_overrides.pop(get_ai_engine_client, None)
+    with SessionLocal() as session:
+        session.add(IncidentRecord(
+            incident_id="INC-EMPTY-ANALYSIS", service="empty-analysis",
+            started_at=datetime.now(timezone.utc), status="ACTIVE",
+        ))
+        session.commit()
+    ai_client = AIEngineClient("http://ai.test", transport=httpx.MockTransport(lambda request: httpx.Response(500)))
+    app.dependency_overrides[get_ai_engine_client] = lambda: ai_client
+    try:
+        empty = client.post("/api/v1/incidents/INC-EMPTY-ANALYSIS/analyze")
+    finally:
+        asyncio.run(ai_client.aclose())
+        app.dependency_overrides.pop(get_ai_engine_client, None)
+    assert empty.status_code == 422
+    assert empty.json()["detail"]["error"]["code"] == "no_events"

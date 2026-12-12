@@ -50,3 +50,16 @@ class IncidentHistoryRecord(Base):
     changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     actor: Mapped[str] = mapped_column(String(64))
+
+
+class IncidentAnalysisReportRecord(Base):
+    __tablename__ = "incident_analysis_reports"
+    __table_args__ = (Index("ix_incident_analysis_reports_incident_created", "incident_id", "created_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    incident_id: Mapped[str] = mapped_column(
+        ForeignKey("incidents.incident_id", name="fk_incident_analysis_reports_incident_id_incidents"),
+        index=True,
+    )
+    report: Mapped[dict] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)

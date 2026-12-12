@@ -8,7 +8,7 @@ from sqlalchemy import exists, select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.core.database import SessionLocal
-from app.models.records import EventRecord, IncidentHistoryRecord, IncidentRecord
+from app.models.records import EventRecord, IncidentAnalysisReportRecord, IncidentHistoryRecord, IncidentRecord
 
 SCHEMA_PATH = Path(os.getenv("EVENT_SCHEMA_PATH", Path(__file__).resolve().parents[3] / "shared/schemas/event.schema.json"))
 SCHEMA = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
@@ -274,6 +274,12 @@ def incident_detail(incident_id: str) -> dict | None:
             .order_by(IncidentHistoryRecord.changed_at.asc(), IncidentHistoryRecord.id.asc())
             .all()
         )
+        reports = (
+            session.query(IncidentAnalysisReportRecord)
+            .filter_by(incident_id=incident_id)
+            .order_by(IncidentAnalysisReportRecord.created_at.asc(), IncidentAnalysisReportRecord.id.asc())
+            .all()
+        )
         return {
             **_incident_summary(incident),
             "events": [event.payload for event in events],
@@ -287,6 +293,7 @@ def incident_detail(incident_id: str) -> dict | None:
                 }
                 for item in history
             ],
+            "analysis_reports": [item.report for item in reports],
         }
 
 
@@ -337,6 +344,13 @@ def save_report(incident_id: str, report: dict) -> bool:
         incident = session.query(IncidentRecord).filter_by(incident_id=incident_id).one_or_none()
         if incident is None:
             return False
+        created_at = datetime.now(timezone.utc)
+        session.add(IncidentAnalysisReportRecord(
+            incident_id=incident_id,
+            report=report,
+            created_at=created_at,
+        ))
         incident.report = report
+        incident.updated_at = created_at
         session.commit()
         return True

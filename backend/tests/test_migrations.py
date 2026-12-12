@@ -23,12 +23,12 @@ def test_fresh_database_migrates_and_persists_records(tmp_path, monkeypatch):
     database_url = f"sqlite:///{(tmp_path / 'migration.db').as_posix()}"
     monkeypatch.setenv("DATABASE_URL", database_url)
     run_migration(database_url, "head")
-    from app.models.records import EventRecord, IncidentRecord
+    from app.models.records import EventRecord, IncidentAnalysisReportRecord, IncidentRecord
 
     command.check(Config(str(ALEMBIC_CONFIG)))
     engine = create_engine(database_url)
     inspector = inspect(engine)
-    assert {"alembic_version", "events", "incidents", "incident_history"}.issubset(
+    assert {"alembic_version", "events", "incidents", "incident_history", "incident_analysis_reports"}.issubset(
         set(inspector.get_table_names())
     )
     assert {index["name"] for index in inspector.get_indexes("events")} == {
@@ -45,6 +45,9 @@ def test_fresh_database_migrates_and_persists_records(tmp_path, monkeypatch):
     assert foreign_key["referred_columns"] == ["incident_id"]
     assert {"updated_at", "acknowledged_at", "resolved_at", "reopened_at"}.issubset(
         {column["name"] for column in inspector.get_columns("incidents")}
+    )
+    assert {"incident_id", "report", "created_at"}.issubset(
+        {column["name"] for column in inspector.get_columns("incident_analysis_reports")}
     )
 
     sessions = sessionmaker(bind=engine, expire_on_commit=False)
@@ -81,7 +84,7 @@ def test_downgrade_preserves_existing_event_and_incident_rows(tmp_path, monkeypa
     database_url = f"sqlite:///{(tmp_path / 'downgrade.db').as_posix()}"
     monkeypatch.setenv("DATABASE_URL", database_url)
     run_migration(database_url, "head")
-    from app.models.records import EventRecord, IncidentHistoryRecord, IncidentRecord
+    from app.models.records import EventRecord, IncidentAnalysisReportRecord, IncidentHistoryRecord, IncidentRecord
 
     engine = create_engine(database_url)
     sessions = sessionmaker(bind=engine)
@@ -91,6 +94,7 @@ def test_downgrade_preserves_existing_event_and_incident_rows(tmp_path, monkeypa
             service="payment-service",
             started_at=datetime(2026, 12, 10, tzinfo=timezone.utc),
             updated_at=datetime(2026, 12, 10, tzinfo=timezone.utc),
+            report={"summary": "one report"},
         )
         session.add(incident)
         session.flush()
@@ -109,6 +113,11 @@ def test_downgrade_preserves_existing_event_and_incident_rows(tmp_path, monkeypa
             changed_at=datetime(2026, 12, 10, tzinfo=timezone.utc),
             reason="created",
             actor="system",
+        ))
+        session.add(IncidentAnalysisReportRecord(
+            incident_id=incident.incident_id,
+            report={"summary": "one report"},
+            created_at=datetime(2026, 12, 10, tzinfo=timezone.utc),
         ))
         session.commit()
     engine.dispose()
@@ -134,7 +143,7 @@ def test_upgrade_preserves_legacy_records_and_seeds_history(tmp_path, monkeypatc
     database_url = f"sqlite:///{(tmp_path / 'legacy.db').as_posix()}"
     monkeypatch.setenv("DATABASE_URL", database_url)
     run_migration(database_url, "20261210_0001")
-    from app.models.records import EventRecord, IncidentHistoryRecord, IncidentRecord
+    from app.models.records import EventRecord, IncidentAnalysisReportRecord, IncidentHistoryRecord, IncidentRecord
 
     engine = create_engine(database_url)
     sessions = sessionmaker(bind=engine)
@@ -177,6 +186,12 @@ def test_upgrade_preserves_legacy_records_and_seeds_history(tmp_path, monkeypatc
         assert incident.report == {"summary": "legacy report"}
         assert event.incident_id == incident.incident_id
         assert history.new_status == "ACTIVE"
+        report = session.scalar(
+            select(IncidentAnalysisReportRecord).where(
+                IncidentAnalysisReportRecord.incident_id == incident.incident_id
+            )
+        )
+        assert report.report == {"summary": "legacy report"}
     engine.dispose()
 
 

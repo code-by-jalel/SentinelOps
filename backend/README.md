@@ -106,6 +106,28 @@ Allowed transitions are `ACTIVE → ACKNOWLEDGED`, `ACTIVE → RESOLVED`, `ACKNO
 
 `GET /api/v1/incidents` supports `status`, `service`, `severity`, `limit` (1–500, default 100), and `offset` (default 0). `count` reflects all filtered matches before pagination; severity is derived from associated events.
 
+## AI analysis
+
+The backend alone calls `POST ${AI_ENGINE_URL}/api/v1/analyze`. Compose defaults to `http://ai-engine:8001`, resolved on the `sentinelops` network. For local processes outside Compose, set `$env:AI_ENGINE_URL = 'http://localhost:8001'`; the AI Engine has no PostgreSQL access. `AI_ENGINE_TIMEOUT_SECONDS` defaults to `5`, and `AI_ENGINE_MAX_RESPONSE_BYTES` defaults to `1048576`. The backend uses one asynchronous HTTP client per application process and closes it at shutdown. Timeouts return 504; connection/HTTP failures and invalid or oversized responses return a generic 502 error envelope. Requests are not retried.
+
+Start both services locally from the repository root in separate PowerShell terminals (with dependencies installed):
+
+```powershell
+$env:PYTHONPATH = 'ai-engine'
+uvicorn app.main:app --port 8001
+```
+
+```powershell
+$env:PYTHONPATH = 'backend'
+$env:DATABASE_URL = 'sqlite:///./sentinelops-dev.db'
+$env:AI_ENGINE_URL = 'http://localhost:8001'
+uvicorn app.main:app --port 8000
+```
+
+Run `POST /api/v1/incidents/{incident_id}/analyze` through the backend after ingesting an event. The request uses canonical incident events and their UTC time window. The response follows `shared/schemas/analysis-response.schema.json`, including `evidence_event_ids`; evidence must belong to that incident. Recommendations remain advisory and are never executed. The current engine returns deterministic demo analysis and does not require external AI credentials or use an LLM.
+
+Validated reports are persisted in `incident_analysis_reports`, ordered by creation time, and returned in incident detail as additive `analysis_reports`. Existing `report` fields continue to represent the latest report for compatibility. Migration `20261213_0003` seeds this history from existing `incidents.report` values; its downgrade refuses when an incident has multiple reports.
+
 ## Development and tests
 
 Set the backend environment and run:
