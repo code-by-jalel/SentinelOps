@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { Security } from './Security';
 import { IncidentDetails } from './IncidentDetails';
 import { Overview } from './Overview';
+import App from '../App';
 import { ApiError, api } from '../services/api';
 import { mockApi } from '../mocks/data';
 import type { DataPageProps } from '../components/Shared';
@@ -12,6 +13,7 @@ import type { IncidentDetail } from '../types';
 
 afterEach(() => {
   cleanup();
+  window.history.replaceState({}, '', '/');
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -55,6 +57,18 @@ describe('overview', () => {
     expect(screen.getByRole('heading', { name: 'System health at a glance' })).toBeTruthy();
     expect(screen.getByText('High / critical events')).toBeTruthy();
     expect(screen.getByText('INC-PAYMENT-001')).toBeTruthy();
+  });
+});
+
+describe('mock navigation', () => {
+  it('keeps query-enabled mock data when navigating to recommendations', async () => {
+    window.history.replaceState({}, '', '/?mock=1');
+    render(<App />);
+
+    fireEvent.click(screen.getByRole('link', { name: 'Recommendations' }));
+
+    expect(window.location.search).toBe('?mock=1');
+    expect(await screen.findByText('INC-PAYMENT-001')).toBeTruthy();
   });
 });
 

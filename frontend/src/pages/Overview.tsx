@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { EmptyState, ErrorState, IncidentStatus, LoadingState, SeverityTag, Timestamp, type DataPageProps } from '../components/Shared';
 
 export function Overview({ events, incidents, loading, error, onRetry }: DataPageProps) {
   const navigate = useNavigate();
+  const { search } = useLocation();
 
   if (loading) return <PageFrame><LoadingState label="Loading operations overview" /></PageFrame>;
   if (error) return <PageFrame><ErrorState message={error} onRetry={onRetry} /></PageFrame>;
@@ -27,7 +28,7 @@ export function Overview({ events, incidents, loading, error, onRetry }: DataPag
       </section>
 
       <section className="panel">
-        <div className="panel-heading"><h2>Recent incidents</h2><button className="text-button" onClick={() => navigate('/incidents')} type="button">All incidents</button></div>
+        <div className="panel-heading"><h2>Recent incidents</h2><button className="text-button" onClick={() => navigate(`/incidents${search}`)} type="button">All incidents</button></div>
         {incidents.length === 0 ? (
           <EmptyState title="No incidents" message="New incidents will appear here when the backend reports them." />
         ) : (
@@ -36,7 +37,7 @@ export function Overview({ events, incidents, loading, error, onRetry }: DataPag
               <button
                 className="list-row incident-row"
                 key={incident.incident_id}
-                onClick={() => navigate(`/incidents/${encodeURIComponent(incident.incident_id)}`)}
+                onClick={() => navigate(`/incidents/${encodeURIComponent(incident.incident_id)}${search}`)}
                 type="button"
               >
                 <span><strong>{incident.service}</strong><small>{incident.incident_id}</small></span>

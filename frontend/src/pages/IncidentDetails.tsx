@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { ErrorState, EventTimeline, IncidentStatus, LoadingState, Timestamp } from '../components/Shared';
 import { ReportPanel } from '../components/ReportPanel';
 import { ApiError, api } from '../services/api';
@@ -12,6 +12,7 @@ interface IncidentDetailsProps {
 
 export function IncidentDetails({ onAnalysisChange, onRefresh }: IncidentDetailsProps) {
   const { id = '' } = useParams();
+  const { search } = useLocation();
   const [incident, setIncident] = useState<IncidentDetailType | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -75,7 +76,7 @@ export function IncidentDetails({ onAnalysisChange, onRefresh }: IncidentDetails
   if (error || !incident) {
     return (
       <div className="content page-content">
-        <Link className="back-link" to="/incidents">← Incidents</Link>
+        <Link className="back-link" to={`/incidents${search}`}>← Incidents</Link>
         <ErrorState
           message={error ?? 'The requested incident could not be found.'}
           onRetry={() => {
@@ -91,7 +92,7 @@ export function IncidentDetails({ onAnalysisChange, onRefresh }: IncidentDetails
 
   return (
     <div className="content page-content">
-      <Link className="back-link" to="/incidents">← Incidents</Link>
+      <Link className="back-link" to={`/incidents${search}`}>← Incidents</Link>
       <div className="incident-detail-heading">
         <div>
           <div className="eyebrow">INCIDENT DETAILS</div>

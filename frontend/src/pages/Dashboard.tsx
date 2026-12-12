@@ -1,4 +1,75 @@
 import type { EventItem, Incident } from '../types';
-export function Dashboard({events,incidents,onSelect}:{events:EventItem[];incidents:Incident[];onSelect:(id:string)=>void}) {
- return <><section className="metrics"><article><span>Received events</span><strong>{events.length}</strong></article><article><span>Active incidents</span><strong>{incidents.filter(i=>i.status==='active').length}</strong></article><article><span>Services observed</span><strong>{new Set(events.map(e=>e.service)).size}</strong></article></section><section className="panel"><h2>Recent incidents</h2>{incidents.length===0?<p className="muted">No incidents received yet. High and critical events open an incident.</p>:<div className="rows">{incidents.map(i=><button className="row" key={i.incident_id} onClick={()=>onSelect(i.incident_id)}><span><b>{i.service}</b><small>{i.incident_id} · {new Date(i.started_at).toLocaleString()}</small></span><span className="pill">{i.status}</span><span>{i.report?.summary || 'Analysis not run'}</span></button>)}</div>}</section><section className="panel"><h2>Recent events</h2>{events.length===0?<p className="muted">Waiting for events from monitoring and security modules.</p>:<div className="rows">{events.slice(0,12).map(e=><div className="row event" key={e.event_id}><span><b>{e.event_type}</b><small>{e.service} · {new Date(e.timestamp).toLocaleString()}</small></span><span className={`severity ${e.severity.toLowerCase()}`}>{e.severity}</span><span>{e.message}</span></div>)}</div>}</section></>;
+interface DashboardProps {
+	events: EventItem[];
+	incidents: Incident[];
+	onSelect: (id: string) => void;
+}
+
+export function Dashboard({ events, incidents, onSelect }: DashboardProps) {
+	const activeIncidents = incidents.filter((incident) => incident.status === 'active');
+	const services = new Set(events.map((event) => event.service));
+
+	return (
+		<>
+			<section className="metrics" aria-label="Operations metrics">
+				<article>
+					<span>Received events</span>
+					<strong>{events.length}</strong>
+				</article>
+				<article>
+					<span>Active incidents</span>
+					<strong>{activeIncidents.length}</strong>
+				</article>
+				<article>
+					<span>Services observed</span>
+					<strong>{services.size}</strong>
+				</article>
+			</section>
+
+			<section className="panel">
+				<h2>Recent incidents</h2>
+				{incidents.length === 0 ? (
+					<p className="muted">No incidents received yet. High and critical events open an incident.</p>
+				) : (
+					<div className="rows">
+						{incidents.map((incident) => (
+							<button
+								className="row"
+								key={incident.incident_id}
+								onClick={() => onSelect(incident.incident_id)}
+								type="button"
+							>
+								<span>
+									<b>{incident.service}</b>
+									<small>{incident.incident_id} · {new Date(incident.started_at).toLocaleString()}</small>
+								</span>
+								<span className="pill">{incident.status}</span>
+								<span>{incident.report?.summary ?? 'Analysis not run'}</span>
+							</button>
+						))}
+					</div>
+				)}
+			</section>
+
+			<section className="panel">
+				<h2>Recent events</h2>
+				{events.length === 0 ? (
+					<p className="muted">Waiting for events from monitoring and security modules.</p>
+				) : (
+					<div className="rows">
+						{events.slice(0, 12).map((event) => (
+							<div className="row event" key={event.event_id}>
+								<span>
+									<b>{event.event_type}</b>
+									<small>{event.service} · {new Date(event.timestamp).toLocaleString()}</small>
+								</span>
+								<span className={`severity ${event.severity.toLowerCase()}`}>{event.severity}</span>
+								<span>{event.message}</span>
+							</div>
+						))}
+					</div>
+				)}
+			</section>
+		</>
+	);
 }

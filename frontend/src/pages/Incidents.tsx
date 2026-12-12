@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react';
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { EmptyState, ErrorState, IncidentStatus, LoadingState, Timestamp, type DataPageProps } from '../components/Shared';
 
 export function Incidents({ incidents, loading, error, onRetry }: DataPageProps) {
   const [statusFilter, setStatusFilter] = useState('all');
   const navigate = useNavigate();
+  const { search } = useLocation();
   const filtered = statusFilter === 'all'
     ? incidents
     : incidents.filter((incident) => incident.status === statusFilter);
@@ -35,7 +36,7 @@ export function Incidents({ incidents, loading, error, onRetry }: DataPageProps)
               <button
                 className="list-row incident-row"
                 key={incident.incident_id}
-                onClick={() => navigate(`/incidents/${encodeURIComponent(incident.incident_id)}`)}
+                onClick={() => navigate(`/incidents/${encodeURIComponent(incident.incident_id)}${search}`)}
                 type="button"
               >
                 <span><strong>{incident.service}</strong><small>{incident.incident_id}</small></span>
