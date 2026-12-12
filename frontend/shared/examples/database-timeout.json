@@ -1,1 +1,0 @@
-{"event_id":"EVT-DB-001","schema_version":"1.0","source":"application","event_type":"DATABASE_TIMEOUT","service":"payment-service","severity":"CRITICAL","timestamp":"2026-12-06T10:01:00Z","message":"Database request timed out","attributes":{"timeout_ms":3000}}

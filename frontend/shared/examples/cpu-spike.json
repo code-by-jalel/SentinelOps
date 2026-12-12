@@ -1,1 +1,0 @@
-{"event_id":"EVT-CPU-001","schema_version":"1.0","source":"monitoring","event_type":"CPU_SPIKE","service":"payment-service","severity":"HIGH","timestamp":"2026-12-06T10:00:00Z","message":"CPU usage reached 95%","attributes":{"cpu_usage":95,"memory_usage":80}}
