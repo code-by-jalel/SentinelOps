@@ -89,11 +89,15 @@ docker-compose.yml       Core services and optional observability profile
 
 Install Docker Desktop with Compose, Git, and (for local module work) Python 3.12 and Node.js 22. Copy `.env.example` to `.env` for configuration. The included credentials are local placeholders; replace them before sharing or any non-local deployment. Never commit `.env` or real keys.
 
-Start the core stack from the repository root:
+For a fresh PostgreSQL database, apply the database migration before starting the core stack from the repository root:
 
 ```bash
+docker compose up -d --wait database
+docker compose run --build --rm --no-deps backend alembic upgrade head
 docker compose up --build
 ```
+
+The backend does not create or migrate tables during startup. These commands assume a fresh database. For existing unversioned databases, follow the schema verification and explicit baseline instructions in [backend documentation](backend/README.md) before starting services.
 
 Open the dashboard at [http://localhost:5173](http://localhost:5173), backend docs at [http://localhost:8000/docs](http://localhost:8000/docs), and AI engine docs at [http://localhost:8001/docs](http://localhost:8001/docs). Stop with `Ctrl+C` and `docker compose down` (named database data remains). Add `-v` only when you intentionally want to discard local database data.
 
@@ -109,7 +113,7 @@ Prometheus is [http://localhost:9090](http://localhost:9090), Grafana is [http:/
 
 Compose reads `.env` automatically. Key values are `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `AI_ENGINE_URL`, `VITE_API_BASE_URL`, `GRAFANA_ADMIN_USER`, and `GRAFANA_ADMIN_PASSWORD`. Inside the Docker network, backend uses `database:5432` and `http://ai-engine:8001`. The browser uses the published URL `http://localhost:8000/api/v1`, never a Docker-only hostname. PostgreSQL has no published host port.
 
-For non-Docker runs, backend uses `DATABASE_URL` (defaults to local SQLite for quick development) and `AI_ENGINE_URL` (defaults to `http://ai-engine:8001`). AI schema paths can be set with `ANALYSIS_REQUEST_SCHEMA`, `ANALYSIS_RESPONSE_SCHEMA`, and `EVENT_SCHEMA`. Frontend uses `VITE_API_BASE_URL`.
+For non-Docker runs, backend uses `DATABASE_URL` (defaults to local SQLite for quick development) and `AI_ENGINE_URL` (defaults to `http://ai-engine:8001`). Apply migrations to a fresh database with `alembic -c backend/alembic.ini upgrade head` before starting the backend. For an existing unversioned SQLite database, follow the baseline procedure in [backend documentation](backend/README.md). AI schema paths can be set with `ANALYSIS_REQUEST_SCHEMA`, `ANALYSIS_RESPONSE_SCHEMA`, and `EVENT_SCHEMA`. Frontend uses `VITE_API_BASE_URL`.
 
 ## Ports and service URLs
 
@@ -169,10 +173,13 @@ All backend public endpoints are under `/api/v1/`, exchange JSON, and are docume
 | `GET` | `/api/v1/events?limit=100` | List latest events | `200` `{items,count}` |
 | `GET` | `/api/v1/incidents` | List incidents | `200` `{items,count}` |
 | `GET` | `/api/v1/incidents/{incident_id}` | Incident and associated events/report | `200` |
+| `PATCH` | `/api/v1/incidents/{incident_id}/status` | Apply a valid lifecycle transition | `200`; `404`, `409`, `422` |
+| `POST` | `/api/v1/incidents/{incident_id}/resolve` | Resolve an incident | `200`; `404`, `409`, `422` |
+| `POST` | `/api/v1/incidents/{incident_id}/reopen` | Reopen a resolved incident | `200`; `404`, `409`, `422` |
 | `POST` | `/api/v1/incidents/{incident_id}/analyze` | Call AI engine and store report | `200` report |
 | `GET` | `/api/v1/health` | Backend and database readiness check | `200` ready; `503` database unavailable |
 
-Invalid events return `422`; duplicate `event_id` returns `409`; unknown incident returns `404`; unreachable AI engine returns `502`. Health returns `200` only when the backend can reach its database, otherwise `503`. Request and response details and examples are in [integration contracts](docs/integration-contracts.md).
+Incident status values are `ACTIVE`, `ACKNOWLEDGED`, `RESOLVED`, and `REOPENED`. High/critical events reopen the most recently resolved incident for the service when no incident is open. Invalid events return `422`; duplicate `event_id` returns `409`; invalid incident transitions return `409`; unknown incident returns `404`; unreachable AI engine returns `502`. Health returns `200` only when the backend can reach its database, otherwise `503`. Request and response details and examples are in [integration contracts](docs/integration-contracts.md).
 
 ## Shared event format
 
@@ -234,9 +241,9 @@ Never commit `.env`, keys, real credentials, customer data, or sensitive authent
 
 ## Current implementation status and integration checklist
 
-**Implemented foundation:** FastAPI health/event/incidents/analyze endpoints; schema validation and duplicate rejection; PostgreSQL persistence with SQLite local fallback; basic incident grouping; AI health/analyze with deterministic validated output; API-connected dashboard; sample security sender; Compose services, health checks, volumes, and optional metrics stack; shared schemas and example events.
+**Implemented foundation:** FastAPI health/event/incidents/analyze and lifecycle endpoints; schema validation and duplicate rejection; PostgreSQL persistence with SQLite local fallback and Alembic migrations; incident status transitions, history, filtering, and per-service grouping; AI health/analyze with deterministic validated output; API-connected dashboard; sample security sender; Compose services, health checks, volumes, and optional metrics stack; shared schemas and example events.
 
-**Placeholders remaining:** demo app and actual monitoring instrumentation; Fluent Bit transformation into canonical event shape; Grafana dashboards; real security detectors; sophisticated event correlation and root-cause model; authentication/authorization, migrations, production hardening, and full incident lifecycle. The Prometheus backend target awaits instrumentation.
+**Placeholders remaining:** demo app and actual monitoring instrumentation; Fluent Bit transformation into canonical event shape; Grafana dashboards; real security detectors; sophisticated event correlation and root-cause model; authentication/authorization and production hardening. The Prometheus backend target awaits instrumentation.
 
 Before integrating each module:
 

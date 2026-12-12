@@ -2,10 +2,22 @@ import os
 import logging
 import time
 from datetime import datetime, timezone
+from typing import Literal
 import httpx
 from fastapi import APIRouter, HTTPException, Query
 from app.core.database import check_database_connection
-from app.services.events import InvalidEvent, incident_detail, list_events, list_incidents, save_report, store_event
+from app.schemas.incidents import IncidentStatus, IncidentStatusUpdate, IncidentTransitionRequest
+from app.services.events import (
+    IncidentNotFound,
+    InvalidEvent,
+    InvalidIncidentTransition,
+    incident_detail,
+    list_events,
+    list_incidents,
+    save_report,
+    store_event,
+    transition_incident,
+)
 from app.services.contracts import validate_analysis_request, validate_analysis_response
 
 router = APIRouter()
@@ -40,15 +52,57 @@ def get_events(limit: int = Query(default=100, ge=1, le=500)):
     return {"items": items, "count": len(items)}
 
 @router.get("/incidents", tags=["incidents"])
-def get_incidents():
-    items = list_incidents()
-    return {"items": items, "count": len(items)}
+def get_incidents(
+    status: IncidentStatus | None = None,
+    service: str | None = Query(default=None, min_length=1),
+    severity: Literal["INFO", "LOW", "MEDIUM", "HIGH", "CRITICAL"] | None = None,
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+):
+    items, count = list_incidents(
+        status=status.value if status is not None else None,
+        service=service,
+        severity=severity,
+        limit=limit,
+        offset=offset,
+    )
+    return {"items": items, "count": count}
 
 @router.get("/incidents/{incident_id}", tags=["incidents"])
 def get_incident(incident_id: str):
     result = incident_detail(incident_id)
     if result is None: raise HTTPException(status_code=404, detail={"error": {"code": "not_found", "message": "Incident not found"}})
     return result
+
+
+def _change_incident_status(incident_id: str, status: IncidentStatus, reason: str):
+    try:
+        return transition_incident(incident_id, status.value, reason)
+    except IncidentNotFound as exc:
+        raise HTTPException(
+            status_code=404,
+            detail={"error": {"code": "not_found", "message": "Incident not found"}},
+        ) from exc
+    except InvalidIncidentTransition as exc:
+        raise HTTPException(
+            status_code=409,
+            detail={"error": {"code": "invalid_status_transition", "message": str(exc)}},
+        ) from exc
+
+
+@router.patch("/incidents/{incident_id}/status", tags=["incidents"])
+def update_incident_status(incident_id: str, payload: IncidentStatusUpdate):
+    return _change_incident_status(incident_id, payload.status, payload.reason)
+
+
+@router.post("/incidents/{incident_id}/resolve", tags=["incidents"])
+def resolve_incident(incident_id: str, payload: IncidentTransitionRequest):
+    return _change_incident_status(incident_id, IncidentStatus.RESOLVED, payload.reason)
+
+
+@router.post("/incidents/{incident_id}/reopen", tags=["incidents"])
+def reopen_incident(incident_id: str, payload: IncidentTransitionRequest):
+    return _change_incident_status(incident_id, IncidentStatus.REOPENED, payload.reason)
 
 @router.post("/incidents/{incident_id}/analyze", tags=["incidents"])
 def analyze_incident(incident_id: str):

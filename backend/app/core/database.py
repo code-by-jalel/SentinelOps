@@ -9,10 +9,6 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False
 class Base(DeclarativeBase):
     pass
 
-def init_db() -> None:
-    from app.models.records import EventRecord, IncidentRecord  # noqa: F401
-    Base.metadata.create_all(bind=engine)
-
 def check_database_connection() -> None:
     """Raise if the configured database cannot execute a simple query."""
     with engine.connect() as connection:
