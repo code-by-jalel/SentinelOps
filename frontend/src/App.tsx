@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
-import { Status } from './components/Status';
+import { Status, type BackendHealth } from './components/Status';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { Incidents } from './pages/Incidents';
 import { IncidentDetails } from './pages/IncidentDetails';
 import { Overview } from './pages/Overview';
 import { Recommendations } from './pages/Recommendations';
 import { Security } from './pages/Security';
 import { Services } from './pages/Services';
-import { api, areMocksEnabled } from './services/api';
+import { ApiError, api, areMocksEnabled } from './services/api';
 import type { EventItem, Incident } from './types';
 import './style.css';
 import './navigation.css';
@@ -30,8 +31,8 @@ export default function App() {
 }
 
 function AppShell() {
-	const { search } = useLocation();
-	const [online, setOnline] = useState<boolean | null>(null);
+	const { search, pathname } = useLocation();
+	const [health, setHealth] = useState<BackendHealth>(null);
 	const [events, setEvents] = useState<EventItem[]>([]);
 	const [incidents, setIncidents] = useState<Incident[]>([]);
 	const [loading, setLoading] = useState(true);
@@ -43,32 +44,39 @@ function AppShell() {
 		if (analysisRunning) return;
 
 		let active = true;
-		const refresh = async () => {
+		const refreshHealth = async () => {
 			try {
-				const [health, eventResponse, incidentResponse] = await Promise.all([
-					api.health(),
-					api.events(),
-					api.incidents(),
-				]);
+				await api.health();
+				if (active) setHealth('connected');
+			} catch (error: unknown) {
+				if (!active) return;
+				setHealth(error instanceof ApiError && error.status === 503 && error.code === 'database_unavailable'
+					? 'database-unavailable'
+					: 'offline');
+			}
+		};
 
+		const refreshData = async () => {
+			try {
+				const [eventResponse, incidentResponse] = await Promise.all([
+					api.events(),
+					api.listIncidents(),
+				]);
 				if (active) {
-					setOnline(health.status === 'ok');
 					setEvents(eventResponse.items);
 					setIncidents(incidentResponse.items);
 					setLoadError(null);
 				}
 			} catch (error: unknown) {
-				if (active) {
-					setOnline(false);
-					setLoadError(error instanceof Error ? error.message : 'The backend could not be reached.');
-				}
+				if (active) setLoadError(error instanceof Error ? error.message : 'The backend could not be reached.');
 			} finally {
 				if (active) setLoading(false);
 			}
 		};
 
-		void refresh();
-		const timer = window.setInterval(() => { void refresh(); }, 10_000);
+		const refresh = () => { void refreshHealth(); void refreshData(); };
+		refresh();
+		const timer = window.setInterval(refresh, 10_000);
 
 		return () => {
 			active = false;
@@ -96,7 +104,7 @@ function AppShell() {
 					<div className="mark">S</div>
 					<div><h1>SentinelOps</h1><p>AI Site Reliability Operations</p></div>
 				</div>
-				<Status online={online} />
+				<Status health={health} />
 			</header>
 
 			<nav aria-label="Main navigation" className="navigation">
@@ -112,23 +120,25 @@ function AppShell() {
 				))}
 			</nav>
 
-			<Routes>
-				<Route path="/" element={<Overview {...pageProps} />} />
-				<Route path="/incidents" element={<Incidents {...pageProps} />} />
-				<Route
-					path="/incidents/:id"
-					element={(
-						<IncidentDetails
-							onAnalysisChange={setAnalysisRunning}
-							onRefresh={pageProps.onRefresh}
-						/>
-					)}
-				/>
-				<Route path="/security" element={<Security {...pageProps} />} />
-				<Route path="/services" element={<Services {...pageProps} />} />
-				<Route path="/recommendations" element={<Recommendations {...pageProps} />} />
-				<Route path="*" element={<Navigate replace to="/" />} />
-			</Routes>
+			<ErrorBoundary key={pathname}>
+				<Routes>
+					<Route path="/" element={<Overview {...pageProps} />} />
+					<Route path="/incidents" element={<Incidents {...pageProps} />} />
+					<Route
+						path="/incidents/:id"
+						element={(
+							<IncidentDetails
+								onAnalysisChange={setAnalysisRunning}
+								onRefresh={pageProps.onRefresh}
+							/>
+						)}
+					/>
+					<Route path="/security" element={<Security {...pageProps} />} />
+					<Route path="/services" element={<Services {...pageProps} />} />
+					<Route path="/recommendations" element={<Recommendations {...pageProps} />} />
+					<Route path="*" element={<Navigate replace to="/" />} />
+				</Routes>
+			</ErrorBoundary>
 		</main>
 	);
 }

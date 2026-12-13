@@ -1,4 +1,6 @@
 import type { EventItem, Incident } from '../types';
+import { isOpen } from '../types';
+import { IncidentStatus } from '../components/Shared';
 interface DashboardProps {
 	events: EventItem[];
 	incidents: Incident[];
@@ -6,7 +8,7 @@ interface DashboardProps {
 }
 
 export function Dashboard({ events, incidents, onSelect }: DashboardProps) {
-	const activeIncidents = incidents.filter((incident) => incident.status === 'active');
+	const openIncidents = incidents.filter((incident) => isOpen(incident.status));
 	const services = new Set(events.map((event) => event.service));
 
 	return (
@@ -18,7 +20,7 @@ export function Dashboard({ events, incidents, onSelect }: DashboardProps) {
 				</article>
 				<article>
 					<span>Active incidents</span>
-					<strong>{activeIncidents.length}</strong>
+					<strong>{openIncidents.length}</strong>
 				</article>
 				<article>
 					<span>Services observed</span>
@@ -43,7 +45,7 @@ export function Dashboard({ events, incidents, onSelect }: DashboardProps) {
 									<b>{incident.service}</b>
 									<small>{incident.incident_id} · {new Date(incident.started_at).toLocaleString()}</small>
 								</span>
-								<span className="pill">{incident.status}</span>
+								<IncidentStatus status={incident.status} />
 								<span>{incident.report?.summary ?? 'Analysis not run'}</span>
 							</button>
 						))}

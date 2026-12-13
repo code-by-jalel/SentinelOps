@@ -1,5 +1,5 @@
 import type { MutableRefObject } from 'react';
-import type { EventItem, EventSeverity, Incident } from '../types';
+import type { EventItem, EventSeverity, Incident, IncidentStatus } from '../types';
 
 export interface DataPageProps {
   events: EventItem[];
@@ -54,8 +54,9 @@ export function SeverityTag({ severity }: { severity: EventSeverity | string }) 
   return <span className={`severity ${style}`}>{severity}</span>;
 }
 
-export function IncidentStatus({ status }: { status: Incident['status'] }) {
-  return <span className={`status-tag ${status}`}>{status}</span>;
+export function IncidentStatus({ status }: { status: IncidentStatus | null }) {
+  if (status === null) return <span className="status-tag">—</span>;
+  return <span className={`status-tag ${status.toLowerCase()}`}>{status}</span>;
 }
 
 interface EventTimelineProps {

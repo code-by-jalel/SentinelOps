@@ -1,13 +1,17 @@
-interface StatusProps {
-	online: boolean | null;
-}
+export type BackendHealth = 'connected' | 'database-unavailable' | 'offline' | null;
 
-export function Status({ online }: StatusProps) {
-	const stateClass = online ? 'up' : online === false ? 'down' : '';
-	const label = online
+export function Status({ health }: { health: BackendHealth }) {
+	const stateClass = health === 'connected'
+		? 'up'
+		: health === 'database-unavailable'
+			? 'warning'
+			: health === 'offline' ? 'down' : '';
+	const label = health === 'connected'
 		? 'Backend connected'
-		: online === false
-			? 'Backend unavailable'
+		: health === 'database-unavailable'
+			? 'Database unavailable'
+			: health === 'offline'
+				? 'Backend offline'
 			: 'Checking backend…';
 
 	return (
