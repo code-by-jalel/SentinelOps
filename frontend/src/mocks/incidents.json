@@ -1,0 +1,14 @@
+[
+  { "incident_id": "INC-IDENTITY-001", "service": "identity-service", "status": "active", "started_at": "2026-12-11T10:00:00Z", "report_id": null, "event_ids": ["EVT-ID-01", "EVT-ID-02", "EVT-ID-03", "EVT-ID-04"] },
+  { "incident_id": "INC-INVENTORY-ACTIVE-001", "service": "inventory-service", "status": "active", "started_at": "2026-12-11T09:56:00Z", "report_id": null, "event_ids": ["EVT-INV-01", "EVT-INV-02", "EVT-INV-03", "EVT-INV-04", "EVT-INV-05", "EVT-INV-06", "EVT-INV-07", "EVT-INV-08", "EVT-INV-09", "EVT-INV-10", "EVT-INV-11", "EVT-INV-12", "EVT-INV-13", "EVT-INV-14", "EVT-INV-15", "EVT-INV-16", "EVT-INV-17", "EVT-INV-18", "EVT-INV-19", "EVT-INV-20"] },
+  { "incident_id": "INC-REPORT-UNAVAILABLE-001", "service": "reporting-service", "status": "active", "started_at": "2026-12-11T09:48:00Z", "report_id": null, "event_ids": ["EVT-REP-01", "EVT-REP-02"] },
+  { "incident_id": "INC-GATEWAY-ACTIVE-001", "service": "gateway-service", "status": "active", "started_at": "2026-12-11T09:40:00Z", "report_id": null, "event_ids": ["EVT-GW-01", "EVT-GW-02"] },
+  { "incident_id": "INC-PAYMENT-001", "service": "payment-service", "status": "active", "started_at": "2026-12-11T09:30:00Z", "report_id": "INC-PAYMENT-001", "event_ids": ["EVT-PAY-01", "EVT-CPU-001", "EVT-PAY-03", "EVT-PAY-04", "EVT-PAY-05", "EVT-PAY-06"] },
+  { "incident_id": "INC-SEARCH-ACTIVE-001", "service": "search-service", "status": "active", "started_at": "2026-12-11T09:20:00Z", "report_id": "INC-SEARCH-ACTIVE-001", "event_ids": ["EVT-SRCH-01", "EVT-SRCH-02"] },
+  { "incident_id": "INC-ANALYTICS-ACTIVE-001", "service": "analytics-service", "status": "active", "started_at": "2026-12-11T09:10:00Z", "report_id": null, "event_ids": ["EVT-ANA-01"] },
+  { "incident_id": "INC-CHECKOUT-RESOLVED-001", "service": "checkout-service", "status": "resolved", "started_at": "2026-12-11T08:40:00Z", "report_id": "INC-CHECKOUT-RESOLVED-001", "event_ids": ["EVT-CHK-01", "EVT-CHK-02"] },
+  { "incident_id": "INC-NOTIFICATION-RESOLVED-001", "service": "notification-service", "status": "resolved", "started_at": "2026-12-11T08:20:00Z", "report_id": null, "event_ids": ["EVT-NOT-01"] },
+  { "incident_id": "INC-IDENTITY-RESOLVED-001", "service": "identity-service", "status": "resolved", "started_at": "2026-12-11T07:55:00Z", "report_id": "INC-IDENTITY-RESOLVED-001", "event_ids": ["EVT-IDR-01", "EVT-IDR-02"] },
+  { "incident_id": "INC-RECONCILIATION-AUDIT-001", "service": "payments-reconciliation-orchestration-service", "status": "resolved", "started_at": "2026-12-10T22:00:00Z", "report_id": null, "event_ids": ["EVT-LONG-01"] },
+  { "incident_id": "INC-PAYMENT-RESOLVED-001", "service": "payment-service", "status": "resolved", "started_at": "2026-12-10T21:50:00Z", "report_id": "INC-PAYMENT-RESOLVED-001", "event_ids": ["EVT-PAYR-01", "EVT-PAYR-02"] }
+]

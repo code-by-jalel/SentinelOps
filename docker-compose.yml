@@ -25,7 +25,9 @@ services:
     build: {context: ., dockerfile: backend/Dockerfile}
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-sentinelops}:${POSTGRES_PASSWORD:-local-only-change-me}@database:5432/${POSTGRES_DB:-sentinelops}
-      AI_ENGINE_URL: http://ai-engine:8001
+      AI_ENGINE_URL: ${AI_ENGINE_URL:-http://ai-engine:8001}
+      AI_ENGINE_TIMEOUT_SECONDS: ${AI_ENGINE_TIMEOUT_SECONDS:-5}
+      AI_ENGINE_MAX_RESPONSE_BYTES: ${AI_ENGINE_MAX_RESPONSE_BYTES:-1048576}
     ports: ["8000:8000"]
     depends_on:
       database: {condition: service_healthy}

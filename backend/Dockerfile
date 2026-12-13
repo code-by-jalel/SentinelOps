@@ -3,6 +3,8 @@ WORKDIR /app
 COPY backend/requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/app ./app
+COPY backend/alembic.ini ./alembic.ini
+COPY backend/alembic ./alembic
 COPY shared ./shared
 ENV PYTHONPATH=/app
 ENV EVENT_SCHEMA_PATH=/app/shared/schemas/event.schema.json

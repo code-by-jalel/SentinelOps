@@ -1,13 +1,134 @@
 import { useEffect, useState } from 'react';
-import { api } from './services/api';
-import type { EventItem, Incident } from './types';
+import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import { Status } from './components/Status';
-import { Dashboard } from './pages/Dashboard';
+import { Incidents } from './pages/Incidents';
+import { IncidentDetails } from './pages/IncidentDetails';
+import { Overview } from './pages/Overview';
+import { Recommendations } from './pages/Recommendations';
+import { Security } from './pages/Security';
+import { Services } from './pages/Services';
+import { api, areMocksEnabled } from './services/api';
+import type { EventItem, Incident } from './types';
 import './style.css';
+import './navigation.css';
+import './pages.css';
+
+const navigation = [
+	{ to: '/', label: 'Overview', end: true },
+	{ to: '/incidents', label: 'Incidents' },
+	{ to: '/security', label: 'Security' },
+	{ to: '/services', label: 'Services' },
+	{ to: '/recommendations', label: 'Recommendations' },
+];
 
 export default function App() {
- const [online,setOnline]=useState<boolean|null>(null); const [events,setEvents]=useState<EventItem[]>([]); const [incidents,setIncidents]=useState<Incident[]>([]); const [selected,setSelected]=useState<string|null>(null); const [detail,setDetail]=useState<(Incident & {events:EventItem[]})|null>(null);
- useEffect(()=>{let live=true; const refresh=async()=>{try{const [h,e,i]=await Promise.all([api.health(),api.events(),api.incidents()]);if(live){setOnline(h.status==='ok');setEvents(e.items);setIncidents(i.items)}}catch{if(live)setOnline(false)}};void refresh();const timer=setInterval(refresh,10000);return()=>{live=false;clearInterval(timer)}},[]);
- useEffect(()=>{if(selected)void api.incident(selected).then(setDetail).catch(()=>setDetail(null))},[selected]);
- return <main><header><div className="brand"><div className="mark">S</div><div><h1>SentinelOps</h1><p>AI Site Reliability Operations</p></div></div><Status online={online}/></header><div className="content"><div className="eyebrow">OPERATIONS OVERVIEW</div><h2 className="welcome">System health at a glance</h2><p className="muted">Live data from your SentinelOps backend. Refreshes every 10 seconds.</p><Dashboard events={events} incidents={incidents} onSelect={setSelected}/></div>{selected&&<div className="overlay" onClick={()=>setSelected(null)}><section className="drawer" onClick={e=>e.stopPropagation()}><button className="close" onClick={()=>setSelected(null)}>×</button><div className="eyebrow">INCIDENT DETAILS</div><h2>{detail?.service||'Loading…'}</h2>{detail&&<><p>{detail.incident_id} · {detail.status}</p><h3>AI investigation</h3><p>{detail.report?.summary||'No AI report yet. POST /api/v1/incidents/{incident_id}/analyze to generate one.'}</p>{detail.report?.probable_causes?.map((cause,index)=><p key={index}><b>Hypothesis ({Math.round(cause.confidence*100)}%)</b>: {cause.cause}<br/><small>Evidence: {cause.evidence_event_ids.join(', ')||'none'}</small></p>)}{detail.report?.recommendations?.map((item,index)=><p key={index}><b>Suggested action ({item.risk} risk)</b>: {item.action}<br/><small>{item.reason}</small></p>)}{detail.report?.limitations?.map((item,index)=><p className="muted" key={index}>Limitation: {item}</p>)}<h3>Evidence events ({detail.events.length})</h3>{detail.events.map(e=><p key={e.event_id}>{e.severity} · {e.event_type}: {e.message}</p>)}</>}</section></div>}</main>
+	return (
+		<BrowserRouter>
+			<AppShell />
+		</BrowserRouter>
+	);
+}
+
+function AppShell() {
+	const { search } = useLocation();
+	const [online, setOnline] = useState<boolean | null>(null);
+	const [events, setEvents] = useState<EventItem[]>([]);
+	const [incidents, setIncidents] = useState<Incident[]>([]);
+	const [loading, setLoading] = useState(true);
+	const [loadError, setLoadError] = useState<string | null>(null);
+	const [analysisRunning, setAnalysisRunning] = useState(false);
+	const [refreshVersion, setRefreshVersion] = useState(0);
+
+	useEffect(() => {
+		if (analysisRunning) return;
+
+		let active = true;
+		const refresh = async () => {
+			try {
+				const [health, eventResponse, incidentResponse] = await Promise.all([
+					api.health(),
+					api.events(),
+					api.incidents(),
+				]);
+
+				if (active) {
+					setOnline(health.status === 'ok');
+					setEvents(eventResponse.items);
+					setIncidents(incidentResponse.items);
+					setLoadError(null);
+				}
+			} catch (error: unknown) {
+				if (active) {
+					setOnline(false);
+					setLoadError(error instanceof Error ? error.message : 'The backend could not be reached.');
+				}
+			} finally {
+				if (active) setLoading(false);
+			}
+		};
+
+		void refresh();
+		const timer = window.setInterval(() => { void refresh(); }, 10_000);
+
+		return () => {
+			active = false;
+			window.clearInterval(timer);
+		};
+	}, [analysisRunning, refreshVersion]);
+
+	const pageProps = {
+		events,
+		incidents,
+		loading,
+		error: loadError,
+		onRetry: () => {
+			setLoading(true);
+			setRefreshVersion((version) => version + 1);
+		},
+		onRefresh: () => setRefreshVersion((version) => version + 1),
+	};
+
+	return (
+		<main>
+			{areMocksEnabled() && <div className="mock-data-badge">MOCK DATA</div>}
+			<header>
+				<div className="brand">
+					<div className="mark">S</div>
+					<div><h1>SentinelOps</h1><p>AI Site Reliability Operations</p></div>
+				</div>
+				<Status online={online} />
+			</header>
+
+			<nav aria-label="Main navigation" className="navigation">
+				{navigation.map(({ to, label, end }) => (
+					<NavLink
+						className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
+						end={end}
+						key={to}
+						to={`${to}${search}`}
+					>
+						{label}
+					</NavLink>
+				))}
+			</nav>
+
+			<Routes>
+				<Route path="/" element={<Overview {...pageProps} />} />
+				<Route path="/incidents" element={<Incidents {...pageProps} />} />
+				<Route
+					path="/incidents/:id"
+					element={(
+						<IncidentDetails
+							onAnalysisChange={setAnalysisRunning}
+							onRefresh={pageProps.onRefresh}
+						/>
+					)}
+				/>
+				<Route path="/security" element={<Security {...pageProps} />} />
+				<Route path="/services" element={<Services {...pageProps} />} />
+				<Route path="/recommendations" element={<Recommendations {...pageProps} />} />
+				<Route path="*" element={<Navigate replace to="/" />} />
+			</Routes>
+		</main>
+	);
 }
