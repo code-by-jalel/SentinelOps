@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { EmptyState, ErrorState, IncidentStatus, LoadingState, SeverityTag, Timestamp, type DataPageProps } from '../components/Shared';
+import { isOpen } from '../types';
 
 export function Overview({ events, incidents, loading, error, onRetry }: DataPageProps) {
   const navigate = useNavigate();
@@ -12,7 +13,7 @@ export function Overview({ events, incidents, loading, error, onRetry }: DataPag
   const services = new Set(events.map((event) => event.service));
   const highEvents = events.filter((event) => event.severity === 'HIGH' || event.severity === 'CRITICAL');
   const securityEvents = events.filter((event) => event.source === 'security');
-  const activeIncidents = incidents.filter((incident) => incident.status === 'active');
+  const openIncidents = incidents.filter((incident) => isOpen(incident.status));
 
   return (
     <PageFrame>
@@ -21,7 +22,7 @@ export function Overview({ events, incidents, loading, error, onRetry }: DataPag
       <p className="muted">Live operational signals across observed services.</p>
 
       <section aria-label="Operations metrics" className="metrics overview-metrics">
-        <Metric label="Active incidents" value={activeIncidents.length} />
+        <Metric label="Open incidents" value={openIncidents.length} />
         <Metric label="Services observed" value={services.size} />
         <Metric label="High / critical events" value={highEvents.length} />
         <Metric label="Security events" value={securityEvents.length} />

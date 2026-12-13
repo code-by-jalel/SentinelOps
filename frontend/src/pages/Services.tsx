@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { EmptyState, ErrorState, LoadingState, Timestamp, type DataPageProps } from '../components/Shared';
+import { isOpen } from '../types';
 
 export function Services({ events, incidents, loading, error, onRetry }: DataPageProps) {
   if (loading) return <PageFrame><LoadingState label="Loading services" /></PageFrame>;
@@ -7,14 +8,14 @@ export function Services({ events, incidents, loading, error, onRetry }: DataPag
 
   const services = [...new Set(events.map((event) => event.service))].sort();
   const activeServices = new Set(incidents
-    .filter((incident) => incident.status === 'active')
+    .filter((incident) => isOpen(incident.status))
     .map((incident) => incident.service));
 
   return (
     <PageFrame>
       <div className="eyebrow">SERVICE INVENTORY</div>
       <h2 className="welcome">Services</h2>
-      <p className="muted">Service health is derived from active incidents and observed events.</p>
+      <p className="muted">Service health is derived from open incidents and observed events.</p>
       <section className="panel">
         <div className="panel-heading"><h2>Observed services</h2><span className="muted count-label">{services.length} total</span></div>
         {services.length === 0 ? (

@@ -135,6 +135,8 @@ header {
 }
 .status.up i { background: var(--success); }
 .status.up { color: var(--success-text); border-color: var(--success-border); background: var(--success-bg); }
+.status.warning i { background: var(--warning); }
+.status.warning { color: var(--warning-text); border-color: var(--warning-border); background: var(--warning-bg); }
 .status.down i { background: var(--danger); }
 .status.down { color: var(--danger-text); border-color: var(--danger-border); background: var(--danger-bg); }
 

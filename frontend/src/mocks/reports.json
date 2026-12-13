@@ -1,4 +1,16 @@
 {
+  "INC-PAYMENT-001-OLD": {
+    "incident_id": "INC-PAYMENT-001",
+    "summary": "Earlier analysis found elevated CPU and database timeouts on payment workers.",
+    "probable_causes": [
+      { "cause": "A workload or connection-pool regression may be contributing.", "confidence": 0.62, "evidence_event_ids": ["EVT-PAY-01", "EVT-CPU-001"] }
+    ],
+    "recommendations": [
+      { "action": "Compare worker resource settings with the previous release.", "reason": "CPU and database timeouts increased together.", "risk": "LOW" }
+    ],
+    "limitations": ["The initial event sample was limited."],
+    "generated_at": "2026-12-11T09:31:00Z"
+  },
   "INC-PAYMENT-001": {
     "incident_id": "INC-PAYMENT-001",
     "summary": "Payment requests degraded after a deployment. Elevated CPU, database timeouts, latency, and memory pressure overlap on the primary payment workers.",
