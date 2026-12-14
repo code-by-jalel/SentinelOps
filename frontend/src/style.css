@@ -6,9 +6,9 @@
   color-scheme: light;
 
   /* brand */
-  --primary: #1677ff;
-  --primary-hover: #4096ff;
-  --primary-active: #0958d9;
+  --primary: #0958d9;
+  --primary-hover: #0047b3;
+  --primary-active: #003b94;
   --primary-bg: #e6f4ff;
   --primary-border: #91caff;
 
@@ -69,6 +69,10 @@
   -webkit-font-smoothing: antialiased;
 }
 
+h1 { font-size: 24px; }
+h2 { font-size: 20px; }
+h3 { font-size: 16px; }
+
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); }
 main { min-height: 100vh; }
@@ -111,7 +115,7 @@ header {
   font-weight: 700;
   font-size: 16px;
 }
-.brand h1 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
+.brand h1 { margin: 0; font-weight: 700; letter-spacing: -0.01em; }
 .brand p { margin: 2px 0 0; font-size: 12px; color: var(--text-3); }
 
 .status {
@@ -148,7 +152,7 @@ header {
   letter-spacing: 0.12em;
   color: var(--primary-active);
 }
-.welcome { margin: var(--space-2) 0 4px; font-size: 24px; font-weight: 700; letter-spacing: -0.02em; }
+.welcome { margin: var(--space-2) 0 4px; font-weight: 700; letter-spacing: -0.02em; }
 .muted { margin: 0 0 var(--space-5); color: var(--text-3); font-size: 13px; }
 
 /* ---------- metric cards ---------- */
@@ -170,7 +174,7 @@ header {
 .metrics strong { display: block; margin-top: var(--space-2); font-size: 32px; font-weight: 700; letter-spacing: -0.02em; }
 
 .panel { margin: var(--space-4) 0; padding: var(--space-5); }
-.panel h2 { margin: 0 0 var(--space-4); font-size: 16px; font-weight: 600; }
+.panel h2 { margin: 0 0 var(--space-4); font-weight: 600; }
 
 /* ---------- legacy classes (old Dashboard.tsx), kept in the light theme ---------- */
 .rows { display: grid; }
@@ -226,7 +230,7 @@ header {
 }
 .close { position: absolute; top: var(--space-4); right: var(--space-5); border: 0; background: none; color: var(--text-3); font-size: 28px; cursor: pointer; }
 .drawer h2 { margin-top: var(--space-3); }
-.drawer h3 { margin-top: 28px; font-size: 14px; }
+.drawer h3 { margin-top: 28px; }
 .drawer p { color: var(--text-2); font-size: 14px; line-height: 1.6; }
 
 @media (max-width: 700px) {
