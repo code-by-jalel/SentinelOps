@@ -55,3 +55,18 @@ def test_detectors_reject_invalid_input():
         pass
     else:
         raise AssertionError("invalid IP should be rejected")
+
+
+def test_emitted_event_types_match_the_shared_contract():
+    """The AI engine tests the same file; renaming a type here must update shared/event-types.json."""
+    import json
+    from pathlib import Path
+
+    contract = json.loads((Path(__file__).resolve().parents[2] / "shared" / "event-types.json").read_text(encoding="utf-8"))
+    detectors = SecurityDetectors(failed_login_threshold=1, expected_connections=set())
+    emitted = {
+        detectors.record_failed_login(service="identity-service", username="a", source_ip="192.0.2.10")["event_type"],
+        detectors.detect_privilege_change(service="identity-service", actor="x", action="grant", target_role="r", authorized=False)["event_type"],
+        detectors.detect_connection(service="api-service", remote_address="192.0.2.21", remote_port=443, protocol="tcp")["event_type"],
+    }
+    assert emitted == set(contract["security"])

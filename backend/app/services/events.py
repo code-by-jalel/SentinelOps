@@ -1,6 +1,6 @@
 import json
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from jsonschema import Draft202012Validator, FormatChecker
@@ -15,6 +15,12 @@ SCHEMA = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
 VALIDATOR = Draft202012Validator(SCHEMA, format_checker=FormatChecker())
 
 OPEN_STATUSES = ("ACTIVE", "ACKNOWLEDGED", "REOPENED")
+
+# Lower-severity events (for example a deployment) that happened shortly BEFORE
+# an incident started are useful evidence. They are attached to the incident so
+# the dashboard and the AI engine can see them. 0 disables the feature.
+CONTEXT_LOOKBACK = timedelta(minutes=max(int(os.getenv("INCIDENT_CONTEXT_LOOKBACK_MINUTES", "30")), 0))
+CONTEXT_EVENT_LIMIT = 50
 VALID_TRANSITIONS = {
     "ACTIVE": {"ACKNOWLEDGED", "RESOLVED"},
     "ACKNOWLEDGED": {"RESOLVED"},
@@ -78,6 +84,55 @@ def _open_incident(session, service: str, *, lock: bool = False) -> IncidentReco
     return query.one_or_none()
 
 
+def _aware(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+def _link_context_events(session, incident_id: str, service: str, anchor: datetime) -> None:
+    """Attach unlinked lower-severity events of the service that preceded ``anchor``.
+
+    Only events inside the lookback window (before the trigger, never after it)
+    are linked, and at most CONTEXT_EVENT_LIMIT of them, newest first.
+    """
+    if not CONTEXT_LOOKBACK:
+        return
+    anchor = _aware(anchor)
+    ids = session.execute(
+        select(EventRecord.id)
+        .where(
+            EventRecord.service == service,
+            EventRecord.incident_id.is_(None),
+            EventRecord.timestamp >= anchor - CONTEXT_LOOKBACK,
+            EventRecord.timestamp <= anchor,
+        )
+        .order_by(EventRecord.timestamp.desc())
+        .limit(CONTEXT_EVENT_LIMIT)
+    ).scalars().all()
+    if ids:
+        session.execute(
+            update(EventRecord)
+            .where(EventRecord.id.in_(ids))
+            .values(incident_id=incident_id)
+            .execution_options(synchronize_session=False)
+        )
+
+
+def _late_context_incident_id(session, payload: dict, event_time: datetime) -> str | None:
+    """Incident id for a lower-severity event that arrives AFTER its incident was created
+    but whose timestamp lies in the lookback window before the incident started."""
+    if not CONTEXT_LOOKBACK:
+        return None
+    incident = _open_incident(session, payload["service"])
+    if incident is None:
+        return None
+    started = _aware(incident.started_at)
+    if started - CONTEXT_LOOKBACK <= _aware(event_time) <= started:
+        return incident.incident_id
+    return None
+
+
 def _history(
     session,
     incident_id: str,
@@ -134,9 +189,11 @@ def _store_event_in_session(session, payload: dict) -> tuple[bool, str | None]:
     now = _utcnow()
     event_time = _parse_event_time(payload["timestamp"])
     incident_id = None
+    link_context = False
     if payload["severity"] in {"HIGH", "CRITICAL"}:
         incident = _open_incident(session, payload["service"], lock=True)
         if incident is None:
+            link_context = True
             resolved = (
                 session.query(IncidentRecord)
                 .filter_by(service=payload["service"], status="RESOLVED")
@@ -169,6 +226,8 @@ def _store_event_in_session(session, payload: dict) -> tuple[bool, str | None]:
             )
         incident.updated_at = now
         incident_id = incident.incident_id
+    else:
+        incident_id = _late_context_incident_id(session, payload, event_time)
 
     session.add(EventRecord(
         event_id=payload["event_id"],
@@ -178,6 +237,11 @@ def _store_event_in_session(session, payload: dict) -> tuple[bool, str | None]:
         payload=payload,
         incident_id=incident_id,
     ))
+    if link_context:
+        # Flush so the trigger event is stored, then pull in preceding context
+        # (e.g. the deployment that happened shortly before the incident).
+        session.flush()
+        _link_context_events(session, incident_id, payload["service"], event_time)
     session.commit()
     return True, incident_id
 

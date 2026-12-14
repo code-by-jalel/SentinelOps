@@ -6,3 +6,8 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:?Set GEMINI_API_KEY in your shell or untracked .env}
       GEMINI_MODEL: ${GEMINI_MODEL:?Set GEMINI_MODEL to a supported model ID}
       GEMINI_TIMEOUT_SECONDS: ${GEMINI_TIMEOUT_SECONDS:-8}
+  # Gemini may need up to GEMINI_TIMEOUT_SECONDS (8 s). The backend default (5 s) would always time out first,
+  # so this overlay gives the backend a larger budget. The dashboard allows 15 s for analysis.
+  backend:
+    environment:
+      AI_ENGINE_TIMEOUT_SECONDS: ${AI_ENGINE_TIMEOUT_SECONDS:-10}

@@ -1,3 +1,4 @@
+import json
 import os
 import tempfile
 import asyncio
@@ -17,7 +18,7 @@ from app.main import app
 from app.services.events import save_report, store_event
 from app.services.ai_engine import AIEngineClient, get_ai_engine_client
 from app.core.database import SessionLocal
-from app.models.records import IncidentRecord
+from app.models.records import EventRecord, IncidentRecord
 
 class ASGITestClient:
     """Small sync adapter over HTTPX ASGITransport, compatible with pinned httpx."""
@@ -84,7 +85,9 @@ def test_invalid_event_rejected():
     assert response.json()["detail"]["error"]["code"] == "invalid_event"
 
 def test_valid_event_submission():
-    event = {**EVENT, "event_id": "test-event-valid-medium", "severity": "MEDIUM"}
+    # A MEDIUM event on its own never creates an incident. It uses its own service so it is
+    # not treated as context for an unrelated open incident.
+    event = {**EVENT, "event_id": "test-event-valid-medium", "severity": "MEDIUM", "service": "medium-only-service"}
     response = client.post("/api/v1/events", json=event)
     assert response.status_code == 202
     assert response.json() == {"event_id": event["event_id"], "status": "accepted", "incident_id": None}
@@ -426,3 +429,89 @@ def test_analysis_unknown_and_eventless_incidents():
         app.dependency_overrides.pop(get_ai_engine_client, None)
     assert empty.status_code == 422
     assert empty.json()["detail"]["error"]["code"] == "no_events"
+
+
+# --- Context events: lower-severity events shortly BEFORE an incident (e.g. a deployment) ---
+
+def submit_at(event_id, service, severity, timestamp, event_type="CPU_SPIKE", source="monitoring"):
+    payload = {**EVENT, "event_id": event_id, "service": service, "severity": severity,
+               "timestamp": timestamp, "event_type": event_type, "source": source}
+    response = client.post("/api/v1/events", json=payload)
+    assert response.status_code == 202
+    return response.json()
+
+
+def event_incident_id(event_id):
+    with SessionLocal() as session:
+        return session.query(EventRecord).filter_by(event_id=event_id).one().incident_id
+
+
+def test_deployment_before_incident_is_attached_as_context():
+    deployment = submit_at("ctx-dep-001", "ctx-service-a", "INFO", "2026-12-13T10:00:00Z",
+                           "DEPLOYMENT_COMPLETED", "deployment")
+    assert deployment["incident_id"] is None  # nothing is open yet
+    trigger = submit_at("ctx-cpu-001", "ctx-service-a", "HIGH", "2026-12-13T10:10:00Z")
+    incident_id = trigger["incident_id"]
+    assert event_incident_id("ctx-dep-001") == incident_id
+    detail = client.get(f"/api/v1/incidents/{incident_id}").json()
+    assert {event["event_id"] for event in detail["events"]} == {"ctx-dep-001", "ctx-cpu-001"}
+
+
+def test_old_or_other_service_events_are_not_attached_as_context():
+    submit_at("ctx-old-001", "ctx-service-b", "INFO", "2026-12-13T08:00:00Z", "DEPLOYMENT_COMPLETED", "deployment")
+    submit_at("ctx-other-001", "ctx-service-other", "INFO", "2026-12-13T10:05:00Z", "DEPLOYMENT_COMPLETED", "deployment")
+    trigger = submit_at("ctx-cpu-002", "ctx-service-b", "HIGH", "2026-12-13T10:10:00Z")
+    assert event_incident_id("ctx-old-001") is None      # two hours earlier: outside the window
+    assert event_incident_id("ctx-other-001") is None    # a different service
+    assert event_incident_id("ctx-cpu-002") == trigger["incident_id"]
+
+
+def test_late_arriving_deployment_is_attached_to_open_incident():
+    trigger = submit_at("ctx-cpu-003", "ctx-service-c", "HIGH", "2026-12-13T10:10:00Z")
+    late = submit_at("ctx-dep-003", "ctx-service-c", "INFO", "2026-12-13T10:02:00Z", "DEPLOYMENT_COMPLETED", "deployment")
+    assert late["incident_id"] == trigger["incident_id"]
+
+
+def test_lower_severity_events_after_incident_start_stay_unlinked():
+    submit_at("ctx-cpu-004", "ctx-service-d", "HIGH", "2026-12-13T10:10:00Z")
+    after = submit_at("ctx-info-004", "ctx-service-d", "INFO", "2026-12-13T10:20:00Z", "HEARTBEAT", "monitoring")
+    assert after["incident_id"] is None
+
+
+def test_context_is_attached_when_incident_is_reopened():
+    first = submit_at("ctx-cpu-005", "ctx-service-e", "HIGH", "2026-12-13T09:00:00Z")
+    incident_id = first["incident_id"]
+    assert client.post(f"/api/v1/incidents/{incident_id}/resolve", json={"reason": "Fixed"}).status_code == 200
+    submit_at("ctx-dep-005", "ctx-service-e", "INFO", "2026-12-13T11:55:00Z", "DEPLOYMENT_COMPLETED", "deployment")
+    again = submit_at("ctx-cpu-005b", "ctx-service-e", "HIGH", "2026-12-13T12:00:00Z")
+    assert again["incident_id"] == incident_id
+    assert client.get(f"/api/v1/incidents/{incident_id}").json()["status"] == "REOPENED"
+    assert event_incident_id("ctx-dep-005") == incident_id
+
+
+def test_analysis_request_contains_context_events_and_accepts_their_evidence(monkeypatch):
+    submit_at("ctx-dep-006", "ctx-service-f", "INFO", "2026-12-13T10:00:00Z", "DEPLOYMENT_COMPLETED", "deployment")
+    trigger = submit_at("ctx-cpu-006", "ctx-service-f", "HIGH", "2026-12-13T10:10:00Z")
+    incident_id = trigger["incident_id"]
+    report = {
+        "incident_id": incident_id,
+        "summary": "Deployment preceded the incident",
+        "probable_causes": [{"cause": "Recent deployment", "confidence": 0.8,
+                             "evidence_event_ids": ["ctx-dep-006", "ctx-cpu-006"]}],
+        "recommendations": [{"action": "Review the deployment", "reason": "Advisory", "risk": "LOW"}],
+        "limitations": [],
+        "generated_at": "2026-12-13T10:11:00Z",
+    }
+    requests = []
+
+    def handler(request):
+        requests.append(json.loads(request.read()))
+        return httpx.Response(200, json=report)
+
+    ai_client = make_ai_client(handler, monkeypatch)
+    analysis = client.post(f"/api/v1/incidents/{incident_id}/analyze")
+    asyncio.run(ai_client.aclose())
+    assert analysis.status_code == 200
+    sent_ids = {event["event_id"] for event in requests[0]["events"]}
+    assert sent_ids == {"ctx-dep-006", "ctx-cpu-006"}
+    assert requests[0]["time_window"]["start"] == "2026-12-13T10:00:00Z"
