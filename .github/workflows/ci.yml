@@ -35,7 +35,43 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install
+      - run: npm ci
         working-directory: frontend
       - run: npm run build
         working-directory: frontend
+      - run: npm test
+        working-directory: frontend
+  e2e:
+    # Backend + AI engine running together: catches problems that each module's own tests cannot see
+    # (for example a deployment event that never reaches the AI engine).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r backend/requirements.txt -r ai-engine/requirements.txt
+      - name: Migrate the database and start backend and AI engine
+        env:
+          DATABASE_URL: sqlite:///${{ github.workspace }}/e2e.db
+          AI_ENGINE_URL: http://127.0.0.1:8001
+        run: |
+          (cd backend && PYTHONPATH=. alembic upgrade head)
+          (cd ai-engine && PYTHONPATH=. nohup uvicorn app.main:app --port 8001 > "$GITHUB_WORKSPACE/ai-engine.log" 2>&1 &)
+          (cd backend && PYTHONPATH=. nohup uvicorn app.main:app --port 8000 > "$GITHUB_WORKSPACE/backend.log" 2>&1 &)
+          for attempt in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8000/api/v1/health > /dev/null && curl -sf http://127.0.0.1:8001/health > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          echo "services did not become healthy"; exit 1
+      - name: Faulty deployment is the top hypothesis
+        run: python scripts/demo_scenarios.py faulty-deployment --analyze --expect deployment
+      - name: Database outage is not blamed on a deployment
+        run: python scripts/demo_scenarios.py database-outage --analyze --expect database
+      - name: Brute force is recognised
+        run: python scripts/demo_scenarios.py brute-force --analyze --expect login
+      - name: Service logs on failure
+        if: failure()
+        run: |
+          tail -n 40 backend.log || true
+          tail -n 40 ai-engine.log || true

@@ -1,0 +1,9 @@
+{
+  "schema_version": "1.0",
+  "description": "Event types that producers emit and the AI engine must recognise with a specific rule. Both sides test against this file, so a renamed type fails CI instead of silently degrading analysis. Add a type here in the same pull request that starts emitting it.",
+  "security": [
+    "FAILED_LOGIN_BURST",
+    "UNAUTHORIZED_PRIVILEGE_CHANGE",
+    "UNEXPECTED_NETWORK_CONNECTION"
+  ]
+}

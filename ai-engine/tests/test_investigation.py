@@ -335,3 +335,32 @@ def test_blank_model_output_falls_back(monkeypatch):
 def test_local_analysis_provider_contract():
     from app.analyzer import analyze
     assert analyze(AnalysisRequest.model_validate(payload(event("CPU_SPIKE")))).incident_id == "INC-test"
+
+
+# --- Contract with the security module: shared/event-types.json ---
+
+import json as _json
+from pathlib import Path as _Path
+
+_SHARED_TYPES = _json.loads((_Path(__file__).resolve().parents[2] / "shared" / "event-types.json").read_text(encoding="utf-8"))
+
+
+def test_every_shared_security_event_type_has_a_specific_rule():
+    from app.correlation import RULES
+
+    missing = [event_type for event_type in _SHARED_TYPES["security"] if event_type not in RULES]
+    assert not missing, f"AI engine has no specific rule for security event types: {missing}"
+
+
+def test_security_privilege_event_is_analyzed_as_a_privilege_hypothesis():
+    from app.analyzer import analyze
+    from app.schemas import AnalysisRequest
+
+    event = {"event_id": "SEC-PRIV-1", "schema_version": "1.0", "source": "security",
+             "event_type": "UNAUTHORIZED_PRIVILEGE_CHANGE", "service": "identity-service", "severity": "CRITICAL",
+             "timestamp": "2026-12-13T10:00:00Z", "message": "Role changed"}
+    request = AnalysisRequest(incident_id="INC-SEC-1", service="identity-service", events=[event],
+                              time_window={"start": "2026-12-13T10:00:00Z", "end": "2026-12-13T10:00:00Z"})
+    report = analyze(request)
+    assert "privilege change" in report.probable_causes[0].cause
+    assert report.probable_causes[0].confidence > 0.5

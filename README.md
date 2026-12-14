@@ -56,7 +56,8 @@ sequenceDiagram
 | 1 – Infrastructure and monitoring | `infrastructure/` | Demo service, Docker services, Prometheus instrumentation/scrapes, Grafana dashboards, Fluent Bit parsing, failure simulation, monitoring event sender |
 | 2 – Security monitoring | `security/` | Detectors for repeated failed logins, suspicious privilege changes, and unexpected network connections; send canonical events |
 | 3 – AI investigation | `ai-engine/` | Replace the deterministic placeholder with event correlation, cause ranking, explanations, evidence and recommendation logic; retain provider-independent interface |
-| 4 – Backend, database, frontend, integration | `backend/`, `frontend/` | Expand incident lifecycle/UI, migrations and operational features, integrate and review all module contracts |
+| 4 – Backend, database, integration | `backend/` | Incident lifecycle, migrations and operational features, integrate and review all module contracts |
+| 5 – Frontend | `frontend/` | Dashboard pages, lifecycle controls, mock mode and tests against real backend responses |
 
 ## Repository map
 
@@ -210,7 +211,7 @@ The backend sends `POST ${AI_ENGINE_URL}/api/v1/analyze` with `incident_id`, aff
 
 ## Git and team rules
 
-Use `main` as the stable branch. Member branches: `feature/infrastructure-monitoring`, `feature/security-monitoring`, `feature/ai-investigation`, and `feature/backend-dashboard`. Merge by reviewed pull request and use Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`). Keep ownership boundaries; coordinate before changing another module. Never rename/remove agreed API fields or alter their meaning without group agreement. Contract changes require shared schema and docs in the same PR. See [team workflow](docs/team-workflow.md).
+Use `main` as the stable branch. Member branches: `feature/infrastructure-monitoring`, `feature/security-monitoring`, `feature/ai-investigation`, `feature/backend-dashboard` (backend), and `feature/frontend`. Merge by reviewed pull request and use Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`). Keep ownership boundaries; coordinate before changing another module. Never rename/remove agreed API fields or alter their meaning without group agreement. Contract changes require shared schema and docs in the same PR. See [team workflow](docs/team-workflow.md).
 
 ## Tests and quality checks
 
@@ -223,7 +224,7 @@ $env:PYTHONPATH='security/src'; pytest security/tests
 cd frontend; npm run build
 ```
 
-For an end-to-end smoke flow with the stack running, send the sample event once using `python scripts/send_sample_event.py`, inspect `GET /api/v1/events`, then copy its `incident_id` and call `POST /api/v1/incidents/{incident_id}/analyze`. A repeat submission intentionally returns `409` for idempotency. See the individual module READMEs and docs for details.
+For an end-to-end smoke flow with the stack running, send the sample event once using `python scripts/send_sample_event.py`, inspect `GET /api/v1/events`, then copy its `incident_id` and call `POST /api/v1/incidents/{incident_id}/analyze`. A repeat submission intentionally returns `409` for idempotency. To simulate realistic incidents without a monitoring pipeline, run `python scripts/demo_scenarios.py faulty-deployment --analyze` (also `database-outage` and `brute-force`); it uses fresh event IDs on every run, and CI runs the same scenarios end to end. See the individual module READMEs and docs for details.
 
 ## Troubleshooting
 

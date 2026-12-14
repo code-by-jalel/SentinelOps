@@ -11,4 +11,5 @@ ENV EVENT_SCHEMA_PATH=/app/shared/schemas/event.schema.json
 ENV ANALYSIS_REQUEST_SCHEMA=/app/shared/schemas/analysis-request.schema.json
 ENV ANALYSIS_RESPONSE_SCHEMA=/app/shared/schemas/analysis-response.schema.json
 EXPOSE 8000
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Apply database migrations before serving (set RUN_MIGRATIONS=0 to skip, e.g. for the manual baseline procedure).
+CMD ["sh", "-c", "if [ \"${RUN_MIGRATIONS:-1}\" = \"1\" ]; then alembic upgrade head; fi && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]

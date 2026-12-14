@@ -4,7 +4,7 @@ Member 4 owns this FastAPI integration hub. It validates canonical events, store
 
 ## Database migrations
 
-Alembic is the authoritative schema manager. The application does not create or upgrade tables at startup. Apply migrations before starting the backend. Never use `stamp` on an existing database until its schema has been checked against the migration.
+Alembic is the authoritative schema manager. The application process does not create or upgrade tables. The Docker image runs `alembic upgrade head` before starting Uvicorn, so a fresh `docker compose up` works; set `RUN_MIGRATIONS=0` on the backend service to skip it (for example for the baseline procedure below). If you run the backend outside Docker, apply migrations yourself before starting it. Never use `stamp` on an existing database until its schema has been checked against the migration.
 
 ### Local SQLite (PowerShell)
 
@@ -100,7 +100,7 @@ The lifecycle migration refuses to downgrade while any incident is outside `ACTI
 
 Statuses are `ACTIVE`, `ACKNOWLEDGED`, `RESOLVED`, and `REOPENED`. API responses use uppercase values; status request inputs accept either case and are normalized. `started_at` remains the incident creation time. `updated_at`, `acknowledged_at`, `resolved_at`, and `reopened_at` track subsequent changes. The `incident_history` table records each initial status and transition with previous/new status, UTC time, reason, and actor. Actor `api` marks a status request; actor `system` marks ingestion-driven creation or reopening. No authenticated user is implied.
 
-Allowed transitions are `ACTIVE → ACKNOWLEDGED`, `ACTIVE → RESOLVED`, `ACKNOWLEDGED → RESOLVED`, `RESOLVED → REOPENED`, `REOPENED → ACKNOWLEDGED`, and `REOPENED → RESOLVED`. Other transitions return `409`. When a HIGH/CRITICAL event arrives, it is associated with an ACTIVE, ACKNOWLEDGED, or REOPENED incident for that service. If none is open, the most recently resolved incident is reopened and reused; a new incident is created only if that service has no resolved incident. A partial unique index enforces one open incident per service. Migration 0002 checks for existing duplicates and stops before schema changes if it finds them.
+Allowed transitions are `ACTIVE → ACKNOWLEDGED`, `ACTIVE → RESOLVED`, `ACKNOWLEDGED → RESOLVED`, `RESOLVED → REOPENED`, `REOPENED → ACKNOWLEDGED`, and `REOPENED → RESOLVED`. Other transitions return `409`. When a HIGH/CRITICAL event arrives, it is associated with an ACTIVE, ACKNOWLEDGED, or REOPENED incident for that service. If none is open, the most recently resolved incident is reopened and reused; a new incident is created only if that service has no resolved incident. A partial unique index enforces one open incident per service. Lower-severity events shortly before an incident (such as a deployment) are attached as context so the AI engine can see them; the window is `INCIDENT_CONTEXT_LOOKBACK_MINUTES` (default 30, `0` disables). See `docs/integration-contracts.md`. Migration 0002 checks for existing duplicates and stops before schema changes if it finds them.
 
 `PATCH /api/v1/incidents/{incident_id}/status` takes `{"status":"ACKNOWLEDGED","reason":"Investigation started"}`. `POST /api/v1/incidents/{incident_id}/resolve` and `/reopen` take `{"reason":"..."}`. All return the updated incident with its events, report, timestamps, and ordered `status_history`. Unknown incidents return 404, invalid transitions 409, and invalid bodies/statuses 422.
 
