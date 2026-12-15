@@ -1,0 +1,56 @@
+[
+  {
+    "event_id": "EVT-RP-DOWN-1",
+    "schema_version": "1.0",
+    "source": "monitoring",
+    "event_type": "SERVICE_DOWN",
+    "service": "demo-db",
+    "severity": "CRITICAL",
+    "timestamp": "2026-12-10T11:00:00Z",
+    "message": "demo-db is down",
+    "attributes": {
+      "container": "demo-db"
+    }
+  },
+  {
+    "event_id": "EVT-RP-CONN-1",
+    "schema_version": "1.0",
+    "source": "application",
+    "event_type": "DATABASE_CONNECTION_ERROR",
+    "service": "payment-service",
+    "severity": "HIGH",
+    "timestamp": "2026-12-10T11:00:08Z",
+    "message": "12 'database connection failed' log lines in 30s",
+    "attributes": {
+      "pattern": "database connection failed",
+      "count": 12,
+      "window_seconds": 30
+    }
+  },
+  {
+    "event_id": "EVT-RP-ERR-1",
+    "schema_version": "1.0",
+    "source": "monitoring",
+    "event_type": "HTTP_ERROR_RATE",
+    "service": "payment-service",
+    "severity": "HIGH",
+    "timestamp": "2026-12-10T11:00:15Z",
+    "message": "More than 5% of requests fail (HTTP 5xx) on payment-service",
+    "attributes": {
+      "error_rate_percent": 62.5
+    }
+  },
+  {
+    "event_id": "EVT-RP-ERR-2",
+    "schema_version": "1.0",
+    "source": "monitoring",
+    "event_type": "HTTP_ERROR_RATE",
+    "service": "user-service",
+    "severity": "HIGH",
+    "timestamp": "2026-12-10T11:00:20Z",
+    "message": "More than 5% of requests fail (HTTP 5xx) on user-service",
+    "attributes": {
+      "error_rate_percent": 48.1
+    }
+  }
+]

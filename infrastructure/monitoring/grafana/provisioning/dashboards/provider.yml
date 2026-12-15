@@ -1,10 +1,9 @@
 apiVersion: 1
 providers:
-  - name: SentinelOps
-    orgId: 1
-    folder: SentinelOps
+  - name: ai-sre
     type: file
     disableDeletion: true
-    editable: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 30
     options:
-      path: /etc/grafana/provisioning/dashboards
+      path: /var/lib/grafana/dashboards

@@ -1,0 +1,94 @@
+# Alert rules. Every rule carries:
+#   labels.event_type  -> an event_type that ai-engine understands (see alert-adapter mapping.py)
+#   labels.severity    -> LOW | MEDIUM | HIGH | CRITICAL
+#   labels.service     -> user-service | payment-service | demo-db
+#   annotations.value  -> the number the alert-adapter puts into the event attributes
+# `for:` durations are deliberate: they stop flapping alerts from flooding the platform.
+groups:
+  - name: ai-sre-demo
+    rules:
+      - alert: HighCPU
+        # 80 % (not 90): a busy Python process hovers around 90-100 % and a 90 % threshold flaps,
+        # which keeps resetting the `for` timer. Normal load of the demo is far below 20 %.
+        expr: rate(process_cpu_seconds_total{service=~"user-service|payment-service"}[15s]) * 100 > 80
+        for: 20s
+        labels: { event_type: CPU_SPIKE, severity: HIGH }
+        annotations:
+          summary: "CPU above 80% on {{ $labels.service }}"
+          value: '{{ $value | printf "%.1f" }}'
+
+      - alert: HighMemory
+        # 268435456 = 256 MiB = mem_limit of the demo services in docker-compose.infra.yml
+        expr: process_resident_memory_bytes{service=~"user-service|payment-service"} / 268435456 * 100 > 85
+        for: 30s
+        labels: { event_type: MEMORY_HIGH, severity: MEDIUM }
+        annotations:
+          summary: "Memory above 85% of its limit on {{ $labels.service }}"
+          value: '{{ $value | printf "%.1f" }}'
+
+      - alert: HighLatency
+        expr: >
+          histogram_quantile(0.95,
+            sum by (service, le) (rate(http_request_duration_seconds_bucket[30s]))
+          ) * 1000 > 2000
+        for: 10s
+        labels: { event_type: LATENCY_SPIKE, severity: HIGH }
+        annotations:
+          summary: "p95 latency above 2 s on {{ $labels.service }}"
+          value: '{{ $value | printf "%.0f" }}'
+
+      - alert: HighErrorRate
+        expr: >
+          sum by (service) (rate(http_errors_total[30s]))
+          / sum by (service) (rate(http_requests_total[30s])) * 100 > 5
+        for: 10s
+        labels: { event_type: HTTP_ERROR_RATE, severity: HIGH }
+        annotations:
+          summary: "More than 5% of requests fail (HTTP 5xx) on {{ $labels.service }}"
+          value: '{{ $value | printf "%.1f" }}'
+
+      - alert: ContainerDown
+        # up==0: the service does not answer scrapes; pg_up==0: postgres-exporter cannot reach demo-db
+        expr: (up{job=~"user-service|payment-service"} == 0) or (pg_up{service="demo-db"} == 0)
+        for: 10s
+        labels: { event_type: SERVICE_DOWN, severity: CRITICAL }
+        annotations:
+          summary: "{{ $labels.service }} is down"
+          container: "{{ $labels.service }}"
+          value: "0"
+
+      - alert: ContainerRestarted
+        expr: >
+          changes(process_start_time_seconds{service=~"user-service|payment-service"}[2m]) > 0
+          or label_replace(changes(container_start_time_seconds{name="demo-db"}[2m]) > 0,
+                           "service", "demo-db", "", "")
+        labels: { event_type: CONTAINER_RESTART, severity: MEDIUM }
+        annotations:
+          summary: "{{ $labels.service }} restarted"
+          container: "{{ $labels.service }}"
+          value: '{{ $value | printf "%.0f" }}'
+
+      - alert: ContainerRestartLoop
+        expr: >
+          changes(process_start_time_seconds{service=~"user-service|payment-service"}[2m]) >= 3
+          or label_replace(changes(container_start_time_seconds{name="demo-db"}[2m]) >= 3,
+                           "service", "demo-db", "", "")
+        labels: { event_type: CONTAINER_RESTART, severity: HIGH }
+        annotations:
+          summary: "{{ $labels.service }} is restarting repeatedly"
+          container: "{{ $labels.service }}"
+          value: '{{ $value | printf "%.0f" }}'
+
+      - alert: DbConnectionsHigh
+        # 30 = max_connections of demo-db (command line in docker-compose.infra.yml)
+        expr: >
+          label_replace(
+            sum(pg_stat_database_numbackends{datname="demo"}) / 30 * 100 > 80,
+            "service", "demo-db", "", "")
+        for: 10s
+        labels: { event_type: DB_CONNECTIONS_HIGH, severity: HIGH }
+        annotations:
+          summary: "demo-db is using more than 80% of its connections"
+          value: '{{ $value | printf "%.0f" }}'
+          max_connections: "30"
+          active_connections: '{{ with query "sum(pg_stat_database_numbackends{datname=\"demo\"})" }}{{ . | first | value | printf "%.0f" }}{{ end }}'
