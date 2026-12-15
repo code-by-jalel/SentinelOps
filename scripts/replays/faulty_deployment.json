@@ -1,0 +1,73 @@
+[
+  {
+    "event_id": "EVT-RP-DEPLOY-1",
+    "schema_version": "1.0",
+    "source": "deployment",
+    "event_type": "DEPLOYMENT_COMPLETED",
+    "service": "payment-service",
+    "severity": "HIGH",
+    "timestamp": "2026-12-10T10:00:00Z",
+    "message": "payment-service deployed v2.0 (previous version v1.9)",
+    "attributes": {
+      "version": "v2.0",
+      "previous_version": "v1.9"
+    }
+  },
+  {
+    "event_id": "EVT-RP-DBTO-1",
+    "schema_version": "1.0",
+    "source": "application",
+    "event_type": "DATABASE_TIMEOUT",
+    "service": "payment-service",
+    "severity": "HIGH",
+    "timestamp": "2026-12-10T10:00:25Z",
+    "message": "20 database timeouts in 30s",
+    "attributes": {
+      "timeout_count": 20,
+      "window_seconds": 30,
+      "sample_logs": [
+        "[10:00:21] payment-service: Database timeout",
+        "[10:00:22] payment-service: Retrying request"
+      ]
+    }
+  },
+  {
+    "event_id": "EVT-RP-LAT-1",
+    "schema_version": "1.0",
+    "source": "monitoring",
+    "event_type": "LATENCY_SPIKE",
+    "service": "payment-service",
+    "severity": "HIGH",
+    "timestamp": "2026-12-10T10:00:40Z",
+    "message": "p95 latency above 2 s on payment-service",
+    "attributes": {
+      "p95_latency_ms": 2600
+    }
+  },
+  {
+    "event_id": "EVT-RP-CPU-1",
+    "schema_version": "1.0",
+    "source": "monitoring",
+    "event_type": "CPU_SPIKE",
+    "service": "payment-service",
+    "severity": "HIGH",
+    "timestamp": "2026-12-10T10:00:55Z",
+    "message": "CPU above 80% on payment-service",
+    "attributes": {
+      "cpu_usage": 96
+    }
+  },
+  {
+    "event_id": "EVT-RP-LAT-2",
+    "schema_version": "1.0",
+    "source": "monitoring",
+    "event_type": "LATENCY_SPIKE",
+    "service": "user-service",
+    "severity": "HIGH",
+    "timestamp": "2026-12-10T10:00:45Z",
+    "message": "p95 latency above 2 s on user-service",
+    "attributes": {
+      "p95_latency_ms": 2900
+    }
+  }
+]

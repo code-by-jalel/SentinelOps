@@ -1,3 +1,13 @@
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+x-python-healthcheck: &py-health
+  interval: 5s
+  timeout: 5s
+  retries: 12
+  start_period: 15s
+
 services:
   database:
     image: postgres:17.4-alpine
@@ -46,28 +56,246 @@ services:
     depends_on:
       backend: {condition: service_healthy}
     networks: [sentinelops]
+
+  # ---------------------------------------------------------------------------------------
+  # Infrastructure module (Member 1), everything below is in the `observability` profile:
+  #   docker compose --profile observability up -d --build
+  # Demo company: demo-db, payment-service, user-service. Monitoring: prometheus, alertmanager,
+  # grafana, cadvisor, postgres-exporter. Logs: fluent-bit. Adapters: alert-adapter, log-adapter.
+  # Published on 127.0.0.1 only: the demo services have unauthenticated /admin endpoints on purpose.
+  # ---------------------------------------------------------------------------------------
+  # ------------------------------------------------------------------ demo company
+  demo-db:
+    image: postgres:17.4-alpine
+    container_name: demo-db
+    profiles: [observability]
+    networks: [sentinelops]
+    # max_connections=30 is referenced by the DbConnectionsHigh rule (prometheus/alert_rules.yml)
+    command: ["postgres", "-c", "max_connections=30"]
+    environment:
+      POSTGRES_USER: demo
+      POSTGRES_PASSWORD: ${DEMO_DB_PASSWORD:-demo}
+      POSTGRES_DB: demo
+    ports: ["127.0.0.1:5433:5432"]
+    volumes:
+      - demo-db-data:/var/lib/postgresql/data
+      - ./infrastructure/demo-db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U demo -d demo"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    mem_limit: 512m
+    restart: unless-stopped
+    logging: *logging
+
+  payment-service:
+    build: { context: ./infrastructure, dockerfile: demo-app/payment-service/Dockerfile }
+    container_name: payment-service
+    profiles: [observability]
+    networks: [sentinelops]
+    environment:
+      DB_HOST: demo-db
+      DB_NAME: demo
+      DB_USER: demo
+      DB_PASSWORD: ${DEMO_DB_PASSWORD:-demo}
+      SERVICE_VERSION: ${PAYMENT_SERVICE_VERSION:-v1.9}
+    ports: ["127.0.0.1:8102:8102"]
+    depends_on:
+      demo-db: { condition: service_healthy }
+    healthcheck:
+      <<: *py-health
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8102/health', timeout=3)"]
+    mem_limit: 256m
+    cpus: 1.5
+    restart: unless-stopped
+    logging: *logging
+
+  user-service:
+    build: { context: ./infrastructure, dockerfile: demo-app/user-service/Dockerfile }
+    container_name: user-service
+    profiles: [observability]
+    networks: [sentinelops]
+    environment:
+      DB_HOST: demo-db
+      DB_NAME: demo
+      DB_USER: demo
+      DB_PASSWORD: ${DEMO_DB_PASSWORD:-demo}
+      PAYMENT_URL: http://payment-service:8102
+      SERVICE_VERSION: ${USER_SERVICE_VERSION:-v1.0}
+    ports: ["127.0.0.1:8101:8101"]
+    depends_on:
+      demo-db: { condition: service_healthy }
+      payment-service: { condition: service_healthy }
+    healthcheck:
+      <<: *py-health
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8101/health', timeout=3)"]
+    mem_limit: 256m
+    cpus: 1.5
+    restart: unless-stopped
+    logging: *logging
+
+  # ------------------------------------------------------------- metrics & alerting
+  postgres-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.15.0
+    container_name: postgres-exporter
+    profiles: [observability]
+    networks: [sentinelops]
+    environment:
+      DATA_SOURCE_NAME: postgresql://demo:${DEMO_DB_PASSWORD:-demo}@demo-db:5432/demo?sslmode=disable
+    ports: ["127.0.0.1:9187:9187"]
+    depends_on:
+      demo-db: { condition: service_healthy }
+    mem_limit: 128m
+    restart: unless-stopped
+    logging: *logging
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.49.1
+    container_name: cadvisor
+    profiles: [observability]
+    networks: [sentinelops]
+    command: ["--housekeeping_interval=5s", "--docker_only=true"]
+    ports: ["127.0.0.1:8080:8080"]
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+    mem_limit: 256m
+    restart: unless-stopped
+    logging: *logging
+
   prometheus:
     image: prom/prometheus:v3.3.0
+    container_name: prometheus
     profiles: [observability]
-    command: ["--config.file=/etc/prometheus/prometheus.yml"]
-    volumes: ["./infrastructure/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
-    ports: ["9090:9090"]
     networks: [sentinelops]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=2d
+      - --web.enable-lifecycle
+    ports: ["127.0.0.1:9090:9090"]
+    volumes:
+      - ./infrastructure/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infrastructure/monitoring/alert_rules.yml:/etc/prometheus/alert_rules.yml:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:9090/-/healthy"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+    mem_limit: 512m
+    restart: unless-stopped
+    logging: *logging
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    container_name: alertmanager
+    profiles: [observability]
+    networks: [sentinelops]
+    command: ["--config.file=/etc/alertmanager/alertmanager.yml"]
+    ports: ["127.0.0.1:9093:9093"]
+    volumes:
+      - ./infrastructure/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    depends_on:
+      alert-adapter: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:9093/-/healthy"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+    mem_limit: 128m
+    restart: unless-stopped
+    logging: *logging
+
   grafana:
     image: grafana/grafana:11.6.0
+    container_name: grafana
     profiles: [observability]
+    networks: [sentinelops]
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-local-only-change-me}
+      GF_AUTH_ANONYMOUS_ENABLED: "true"        # the demo audience can look without logging in
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/ai-sre-overview.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    ports: ["127.0.0.1:3001:3000"]
     volumes:
       - grafana-data:/var/lib/grafana
       - ./infrastructure/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
-    ports: ["3001:3000"]
-    depends_on: [prometheus]
+      - ./infrastructure/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      prometheus: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:3000/api/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+    mem_limit: 384m
+    restart: unless-stopped
+    logging: *logging
+
+  # ------------------------------------------------------------ logs and adapters
+  alert-adapter:
+    build: { context: ./infrastructure, dockerfile: alert-adapter/Dockerfile }
+    container_name: alert-adapter
+    profiles: [observability]
     networks: [sentinelops]
+    environment:
+      BACKEND_URL: ${BACKEND_URL:-http://backend:8000}
+    ports: ["127.0.0.1:8201:8201"]
+    volumes:
+      - ./shared:/app/shared:ro   # the real event schema (shared/schemas/event.schema.json)
+    healthcheck:
+      <<: *py-health
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8201/health', timeout=3)"]
+    mem_limit: 128m
+    restart: unless-stopped
+    logging: *logging
+
+  log-adapter:
+    build: { context: ./infrastructure, dockerfile: log-adapter/Dockerfile }
+    container_name: log-adapter
+    profiles: [observability]
+    networks: [sentinelops]
+    environment:
+      BACKEND_URL: ${BACKEND_URL:-http://backend:8000}
+    ports: ["127.0.0.1:8202:8202"]
+    volumes:
+      - ./shared:/app/shared:ro
+    healthcheck:
+      <<: *py-health
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8202/health', timeout=3)"]
+    mem_limit: 128m
+    restart: unless-stopped
+    logging: *logging
+
+  fluent-bit:
+    image: fluent/fluent-bit:3.1.4
+    container_name: fluent-bit
+    profiles: [observability]
+    networks: [sentinelops]
+    ports: ["127.0.0.1:2020:2020"]
+    volumes:
+      - ./infrastructure/logging/fluent-bit.conf:/fluent-bit/etc/fluent-bit.conf:ro
+      - ./infrastructure/logging/parsers.conf:/fluent-bit/etc/parsers.conf:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - ./infrastructure/audit-logs:/audit
+    depends_on:
+      log-adapter: { condition: service_healthy }
+    mem_limit: 128m
+    restart: unless-stopped
+    logging: *logging
 volumes:
   postgres-data:
   grafana-data:
+  demo-db-data:
 networks:
   sentinelops:
     driver: bridge

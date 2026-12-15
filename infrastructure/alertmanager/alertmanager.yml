@@ -1,0 +1,15 @@
+# Alertmanager only forwards alerts to the alert-adapter, which turns them into
+# platform Events. Short timers keep the demo snappy.
+route:
+  receiver: alert-adapter
+  group_by: [alertname, service]
+  group_wait: 1s
+  group_interval: 10s
+  repeat_interval: 30m
+
+receivers:
+  - name: alert-adapter
+    webhook_configs:
+      - url: http://alert-adapter:8201/alertmanager
+        send_resolved: true
+        max_alerts: 0
